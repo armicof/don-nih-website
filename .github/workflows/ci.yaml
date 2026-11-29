@@ -151,7 +151,7 @@ jobs:
           python -c "import json; assert len(json.load(open('menus.json'))) == 7"
 
   sonarcloud:
-    needs: [frontend-build, backend-build]
+    needs: [frontend-build, backend-test]
     if: |
       always() &&
       (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped' || needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
