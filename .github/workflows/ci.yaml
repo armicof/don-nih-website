@@ -29,8 +29,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  MONGODB_DB_NAME: PSOFP-db123
-  MONGODB_URI: mongodb://127.0.0.1:27017
+  MONGODB_DB_NAME: ${{ secrets.MONGODB_DB_NAME }}
+  MONGODB_SMOKETEST_URI: ${{ secrets.MONGODB_SMOKETEST_URI }}
 
 jobs:
   detect-changes:
@@ -151,10 +151,10 @@ jobs:
           python -c "import json; assert len(json.load(open('menus.json'))) == 7"
 
   sonarcloud:
-    needs: [frontend-build]
+    needs: [frontend-build, backend-build]
     if: |
       always() &&
-      (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped') &&
+      (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped' || needs.backend-build.result == 'success' || needs.backend-build.result == 'skipped) &&
       vars.SONAR_ENABLED == 'true'
     runs-on: ubuntu-latest
 
