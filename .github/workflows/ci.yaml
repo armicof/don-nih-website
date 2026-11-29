@@ -30,7 +30,7 @@ concurrency:
 
 env:
   MONGODB_DB_NAME: ${{ secrets.MONGODB_DB_NAME }}
-  MONGODB_SMOKETEST_URI: ${{ secrets.MONGODB_SMOKETEST_URI }}
+  MONGODB_URI: ${{ secrets.MONGODB_SMOKETEST_URI }}
 
 jobs:
   detect-changes:
@@ -150,35 +150,76 @@ jobs:
           curl --silent --fail http://127.0.0.1:8000/api/menus -o menus.json
           python -c "import json; assert len(json.load(open('menus.json'))) == 7"
 
-  sonarcloud:
-    needs: [frontend-build, backend-test]
-    if: |
-      always() &&
-      (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped' || needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
-      vars.SONAR_ENABLED == 'true'
-    runs-on: ubuntu-latest
+  sonar-frontend:
+      needs: [detect-changes, frontend-build]
+      if: |
+        vars.SONAR_ENABLED == 'true' &&
+        (needs.detect-changes.outputs.frontend_changed == 'true' ||
+         needs.detect-changes.outputs.workflow_changed == 'true')
+      runs-on: ubuntu-latest
 
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      steps:
+        - uses: actions/checkout@v4
+          with:
+            fetch-depth: 0
 
-      - name: Cache SonarCloud scanner
-        uses: actions/cache@v4
-        with:
-          path: ~/.sonar/cache
-          key: ${{ runner.os }}-sonar
-          restore-keys: ${{ runner.os }}-sonar
+        - name: Scan frontend
+          uses: SonarSource/sonarqube-scan-action@v6
+          env:
+            SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+            SONAR_HOST_URL: https://sonarcloud.io
+          with:
+            args: >
+              -Dsonar.projectKey=${{ secrets.SONAR_FRONTEND_PROJECT_KEY }}
+              -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION_KEY }}
+              -Dsonar.sources=frontend/src
+              -Dsonar.qualitygate.wait=true
+              -Dsonar.qualitygate.timeout=300
 
-      - name: Scan with SonarCloud
-        uses: SonarSource/sonarqube-scan-action@v6
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_HOST_URL: https://sonarcloud.io
-        with:
-          args: >
-            -Dsonar.projectKey=${{ secrets.SONAR_PROJECT_KEY }}
-            -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION_KEY }}
-            -Dsonar.sources=frontend/src,backend
-            -Dsonar.qualitygate.wait=false
+  sonar-backend:
+      needs: [detect-changes, backend-test]
+      if: |
+        vars.SONAR_ENABLED == 'true' &&
+        (needs.detect-changes.outputs.backend_changed == 'true' ||
+         needs.detect-changes.outputs.workflow_changed == 'true')
+      runs-on: ubuntu-latest
+
+      steps:
+        - uses: actions/checkout@v4
+          with:
+            fetch-depth: 0
+
+        - name: Scan backend
+          uses: SonarSource/sonarqube-scan-action@v6
+          env:
+            SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+            SONAR_HOST_URL: https://sonarcloud.io
+          with:
+            args: >
+              -Dsonar.projectKey=${{ secrets.SONAR_BACKEND_PROJECT_KEY }}
+              -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION_KEY }}
+              -Dsonar.sources=backend
+              -Dsonar.qualitygate.wait=true
+              -Dsonar.qualitygate.timeout=300
+
+  quality-gate:
+      name: quality-gate
+      needs: [sonar-frontend, sonar-backend]
+      if: always() && vars.SONAR_ENABLED == 'true'
+      runs-on: ubuntu-latest
+
+      steps:
+        - name: Require every applicable Sonar scan to pass
+          env:
+            FRONTEND: ${{ needs.sonar-frontend.result }}
+            BACKEND: ${{ needs.sonar-backend.result }}
+          run: |
+            case "$FRONTEND" in
+              success|skipped) ;;
+              *) echo "Frontend Sonar result: $FRONTEND"; exit 1 ;;
+            esac
+
+            case "$BACKEND" in
+              success|skipped) ;;
+              *) echo "Backend Sonar result: $BACKEND"; exit 1 ;;
+            esac
