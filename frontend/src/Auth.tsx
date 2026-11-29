@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, Coffee, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { api } from './api';
-import { navigate, useAction } from './hooks';
+import { isSafeReturnRoute, navigate, useAction } from './hooks';
 import { useStore } from './store';
 import { ErrorBox } from './ui';
 import type { User } from './types';
@@ -23,9 +23,9 @@ export function Auth({ register = false }: { register?: boolean }) {
       let destination = user.role === 'admin' ? '/admin/orders' : '/menu';
       try {
         const returnTo = sessionStorage.getItem('donnih-return');
-        if (returnTo && /^\/(menu|favorites|cart|orders(?:\/\d+)?|profile)$/.test(returnTo)) destination = returnTo;
+        if (returnTo && isSafeReturnRoute(returnTo)) destination = returnTo;
         sessionStorage.removeItem('donnih-return');
-      } catch { /* Navigation still works without storage. */ }
+      } catch { destination = user.role === 'admin' ? '/admin/orders' : '/menu'; }
       navigate(destination);
     });
   };
@@ -53,5 +53,5 @@ export function Auth({ register = false }: { register?: boolean }) {
 }
 
 export function RequireLogin() {
-  return <div className="empty"><span className="empty-icon"><Coffee size={36} /></span><h1>Satu langkah menuju favoritmu</h1><p>Masuk untuk menyimpan favorit, membuat pesanan, dan melihat riwayatmu.</p><a className="button" href="#/login" onClick={() => { try { sessionStorage.setItem('donnih-return', location.hash.slice(1)); } catch { /* Optional return route. */ } }}>Masuk ke akun <ArrowRight size={18} /></a><a className="text-button" href="#/register">Belum punya akun? Daftar</a></div>;
+  return <div className="empty"><span className="empty-icon"><Coffee size={36} /></span><h1>Satu langkah menuju favoritmu</h1><p>Masuk untuk menyimpan favorit, membuat pesanan, dan melihat riwayatmu.</p><a className="button" href="#/login" onClick={() => { try { const returnTo = location.hash.slice(1); if (isSafeReturnRoute(returnTo)) sessionStorage.setItem('donnih-return', returnTo); else sessionStorage.removeItem('donnih-return'); } catch { return; } }}>Masuk ke akun <ArrowRight size={18} /></a><a className="text-button" href="#/register">Belum punya akun? Daftar</a></div>;
 }

@@ -57,3 +57,7 @@ export function useRoute() {
   return route;
 }
 export function navigate(path: string) { window.location.hash = path; }
+
+export function isSafeReturnRoute(route: string) {
+  return /^\/(menu|favorites|cart|orders(?:\/\d+)?|profile)$/.test(route);
+}
