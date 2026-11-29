@@ -461,13 +461,13 @@ class Application:
 
         previous = db['orders'].find_one({'user_id': user['id'], 'idempotency_key': key}, {'id': 1})
         if previous:
-            return Response(self.order(db, previous['id']), 200)
+            return Response(self._wait_for_checkout(db, previous['id']), 200)
 
         cart = self.cart(db, user['id'])
         if not cart['items']:
             previous = db['orders'].find_one({'user_id': user['id'], 'idempotency_key': key}, {'id': 1})
             if previous:
-                return Response(self.order(db, previous['id']), 200)
+                return Response(self._wait_for_checkout(db, previous['id']), 200)
             raise ApiError(400, 'Keranjang masih kosong.')
         if not all(item['available'] for item in cart['items']):
             raise ApiError(409, 'Menu atau topping tidak tersedia. Hapus item tersebut dari keranjang.')
@@ -499,6 +499,7 @@ class Application:
                     'net_income': cart['total'],
                     'order_status': 'WAITING',
                     'idempotency_key': key,
+                    'checkout_complete': False,
                     'created_at': timestamp,
                     'updated_at': timestamp,
                 }
@@ -511,15 +512,7 @@ class Application:
                     break
                 time.sleep(0.02)
             if existing_order:
-                expected_details = len(order_details)
-                deadline = time.monotonic() + 10
-                while True:
-                    completed_order = self.order(db, existing_order['id'])
-                    if len(completed_order['items']) == expected_details and completed_order['events']:
-                        return Response(completed_order, 200)
-                    if time.monotonic() >= deadline:
-                        raise ApiError(503, 'Checkout sedang diproses. Coba lagi dengan kunci checkout yang sama.')
-                    time.sleep(0.02)
+                return Response(self._wait_for_checkout(db, existing_order['id']), 200)
             raise
 
         db['order_events'].update_one(
@@ -538,6 +531,7 @@ class Application:
         if order_details:
             db['order_details'].insert_many(order_details)
         db['carts'].delete_many({'user_id': user['id']})
+        db['orders'].update_one({'id': oid}, {'$set': {'checkout_complete': True}})
 
         order_data = self.order(db, oid)
         if order_details and not order_data.get('items'):
@@ -551,6 +545,16 @@ class Application:
             ]
         return Response(order_data, 201)
 
+    def _wait_for_checkout(self, db: Database[Any], oid: int) -> dict[str, Any]:
+        deadline = time.monotonic() + 10
+        while True:
+            order_row = db['orders'].find_one({'id': oid}, {'checkout_complete': 1})
+            if order_row and order_row.get('checkout_complete', True):
+                return self.order(db, oid)
+            if time.monotonic() >= deadline:
+                raise ApiError(503, 'Checkout sedang diproses. Coba lagi dengan kunci checkout yang sama.')
+            time.sleep(0.02)
+
     @staticmethod
     def order(db: Database[Any], oid: int) -> dict[str, Any]:
         row = db['orders'].find_one({'id': oid})
@@ -558,6 +562,7 @@ class Application:
             raise ApiError(404, 'Pesanan tidak ditemukan.')
         result = {k: v for k, v in row.items() if k != '_id'}
         result.pop('idempotency_key', None)
+        result.pop('checkout_complete', None)
 
         items = []
         for detail in db['order_details'].find({'order_id': oid}).sort('id', ASCENDING):
