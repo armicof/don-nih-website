@@ -47,13 +47,13 @@ jobs:
           fetch-depth: 0
 
       - id: frontend
-        uses: tj-actions/changed-files@v47
+        uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96
         with:
           files: |
             frontend/**
 
       - id: backend
-        uses: tj-actions/changed-files@v47
+        uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96
         with:
           files: |
             backend/**
@@ -63,7 +63,7 @@ jobs:
             .env.example
 
       - id: workflow
-        uses: tj-actions/changed-files@v47
+        uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96
         with:
           files: |
             .github/workflows/**
@@ -164,7 +164,7 @@ jobs:
             fetch-depth: 0
 
         - name: Scan frontend
-          uses: SonarSource/sonarqube-scan-action@v6
+          uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 
           env:
             SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
             SONAR_HOST_URL: https://sonarcloud.io
@@ -190,7 +190,7 @@ jobs:
             fetch-depth: 0
 
         - name: Scan backend
-          uses: SonarSource/sonarqube-scan-action@v6
+          uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 
           env:
             SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
             SONAR_HOST_URL: https://sonarcloud.io
