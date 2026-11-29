@@ -33,7 +33,7 @@ jobs:
 
     steps:
       - name: Check out deployed revision
-        uses: actions/checkout@v4
+        uses: actions/checkout@v604a2754b2866353c394126ba7c532f28a7a8a60
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
