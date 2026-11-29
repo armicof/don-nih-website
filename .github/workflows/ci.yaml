@@ -154,7 +154,7 @@ jobs:
     needs: [frontend-build, backend-build]
     if: |
       always() &&
-      (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped' || needs.backend-build.result == 'success' || needs.backend-build.result == 'skipped) &&
+      (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped' || needs.backend-build.result == 'success' || needs.backend-build.result == 'skipped') &&
       vars.SONAR_ENABLED == 'true'
     runs-on: ubuntu-latest
 
