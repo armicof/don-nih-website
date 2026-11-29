@@ -170,7 +170,7 @@ jobs:
             SONAR_HOST_URL: https://sonarcloud.io
           with:
             args: >
-              -Dsonar.projectKey=${{ secrets.SONAR_FRONTEND_PROJECT_KEY }}
+              -Dsonar.projectKey=${{ secrets.SONAR_PROJECT_KEY }}
               -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION_KEY }}
               -Dsonar.sources=frontend/src
               -Dsonar.qualitygate.wait=true
@@ -196,7 +196,7 @@ jobs:
             SONAR_HOST_URL: https://sonarcloud.io
           with:
             args: >
-              -Dsonar.projectKey=${{ secrets.SONAR_BACKEND_PROJECT_KEY }}
+              -Dsonar.projectKey=${{ secrets.SONAR_PROJECT_KEY }}
               -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION_KEY }}
               -Dsonar.sources=backend
               -Dsonar.qualitygate.wait=true
