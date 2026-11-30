@@ -68,7 +68,7 @@ jobs:
           files: |
             .github/workflows/**
 
-  python-lint:
+  backend-lint:
     needs: detect-changes
     if: |
       needs.detect-changes.outputs.backend_changed == 'true' ||
@@ -116,7 +116,7 @@ jobs:
         run: npm run lint
 
   frontend-build:
-    needs: [detect-changes, quality-gate]
+    needs: [frontend-lint, sonar-quality]
     if: |
       always() &&
       (needs.quality-gate.result == 'success' || needs.quality-gate.result == 'skipped') &&
@@ -144,10 +144,10 @@ jobs:
         run: npm --prefix frontend run build
 
   frontend-e2e:
-    needs: [detect-changes, quality-gate]
+    needs: frontend-build
     if: |
       always() &&
-      (needs.quality-gate.result == 'success' || needs.quality-gate.result == 'skipped') &&
+      (needs.sonar-analysis.result == 'success' || needs.sonar-analysis.result == 'skipped') &&
       (needs.detect-changes.outputs.frontend_changed == 'true' ||
        needs.detect-changes.outputs.backend_changed == 'true' ||
        needs.detect-changes.outputs.workflow_changed == 'true')
@@ -247,7 +247,7 @@ jobs:
           python -c "import json; assert len(json.load(open('menus.json'))) == 7"
 
   sonar-analysis:
-    needs: detect-changes
+    needs: backend-test
     if: |
       vars.SONAR_ENABLED == 'true' &&
       (needs.detect-changes.outputs.frontend_changed == 'true' ||
@@ -271,19 +271,3 @@ jobs:
             -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION_KEY }}
             -Dsonar.qualitygate.wait=true
             -Dsonar.qualitygate.timeout=300
-
-  quality-gate:
-      name: quality-gate
-      needs: sonar-analysis
-      if: always() && vars.SONAR_ENABLED == 'true'
-      runs-on: ubuntu-latest
-
-      steps:
-        - name: Require Sonar analysis to pass
-          env:
-            SCAN: ${{ needs.sonar-analysis.result }}
-          run: |
-            case "$SCAN" in
-              success|skipped) ;;
-              *) echo "Sonar analysis result: $SCAN"; exit 1 ;;
-            esac
