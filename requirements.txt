@@ -1,3 +1,4 @@
 pymongo>=4.10,<5
 Flask>=3.1,<4
 gunicorn>=23,<24; platform_system != "Windows"
+ruff>=0.14,<1
