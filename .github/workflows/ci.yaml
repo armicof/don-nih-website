@@ -116,10 +116,11 @@ jobs:
         run: npm run lint
 
   frontend-build:
-    needs: [frontend-lint, sonar-quality]
+    needs: [detect-changes, frontend-lint, sonar-analysis]
     if: |
       always() &&
-      (needs.quality-gate.result == 'success' || needs.quality-gate.result == 'skipped') &&
+      (needs.frontend-lint.result == 'success' || needs.frontend-lint.result == 'skipped') &&
+      (needs.sonar-analysis.result == 'success' || needs.sonar-analysis.result == 'skipped') &&
       (needs.detect-changes.outputs.frontend_changed == 'true' ||
        needs.detect-changes.outputs.workflow_changed == 'true')
     runs-on: ubuntu-latest
@@ -144,7 +145,7 @@ jobs:
         run: npm --prefix frontend run build
 
   frontend-e2e:
-    needs: frontend-build
+    needs: [detect-changes, frontend-build, sonar-analysis]
     if: |
       always() &&
       (needs.sonar-analysis.result == 'success' || needs.sonar-analysis.result == 'skipped') &&
@@ -247,9 +248,11 @@ jobs:
           python -c "import json; assert len(json.load(open('menus.json'))) == 7"
 
   sonar-analysis:
-    needs: backend-test
+    needs: [detect-changes, backend-test]
     if: |
+      always() &&
       vars.SONAR_ENABLED == 'true' &&
+      (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
       (needs.detect-changes.outputs.frontend_changed == 'true' ||
        needs.detect-changes.outputs.backend_changed == 'true' ||
        needs.detect-changes.outputs.workflow_changed == 'true')
