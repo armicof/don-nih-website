@@ -116,14 +116,124 @@ jobs:
         working-directory: frontend
         run: npm run lint
 
-  frontend-build:
-    needs: [frontend-lint, backend-lint, sonar-analysis]
+  backend-test:
+    needs: [detect-changes, backend-lint]
     if: |
       always() &&
-      (needs.frontend-lint.result == 'success' || needs.frontend-lint.result == 'skipped') &&
-      (needs.sonar-analysis.result == 'success' || needs.sonar-analysis.result == 'skipped') &&
-      (needs.detect-changes.outputs.frontend_changed == 'true' ||
+      (needs.backend-lint.result == 'success' || needs.backend-lint.result == 'skipped') &&
+      (needs.detect-changes.outputs.backend_changed == 'true' ||
        needs.detect-changes.outputs.workflow_changed == 'true')
+    runs-on: ubuntu-latest
+
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: 'requirements.txt'
+
+      - name: Install Backend Dependencies
+        run: |
+          python -m pip install --only-binary=:all: -r requirements.txt
+          python -m pip install coverage
+
+      - name: Compile Python Bytecode
+        run: python -m compileall -q backend
+
+      - name: Initialize demo data in MongoDB
+        run: python -m backend.cli init --demo
+
+      - name: Run unit and integration tests with coverage
+        run: |
+          coverage run -m unittest discover -s tests -p "test_*.py" -v
+          coverage xml -o coverage.xml
+          coverage report -m
+
+      - name: Upload Python coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-coverage-report
+          path: coverage.xml
+          if-no-files-found: ignore
+
+      - name: Smoke test Flask API
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m backend.server --host 127.0.0.1 --port 8000 > server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          for attempt in {1..30}; do
+            if curl --silent --fail http://127.0.0.1:8000/api/health -o health.json; then
+              break
+            fi
+            sleep 1
+          done
+          python -c "import json; data=json.load(open('health.json')); assert data['ok'] and data['storage']=='mongodb' and data['demo_data']"
+          curl --silent --fail http://127.0.0.1:8000/api/menus -o menus.json
+          python -c "import json; assert len(json.load(open('menus.json'))) == 7"
+
+  sonar-analysis:
+    needs: [detect-changes, backend-test]
+    if: |
+      always() &&
+      vars.SONAR_ENABLED == 'true' &&
+      (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
+      (needs.detect-changes.outputs.frontend_changed == 'true' ||
+       needs.detect-changes.outputs.backend_changed == 'true' ||
+       needs.detect-changes.outputs.workflow_changed == 'true')
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download Python coverage report
+        uses: actions/download-artifact@v4
+        with:
+          name: python-coverage-report
+          path: .
+        continue-on-error: true
+
+      - name: Scan project
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
+        with:
+          args: >
+            -Dsonar.projectKey=${{ secrets.SONAR_PROJECT_KEY }}
+            -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION_KEY }}
+            -Dsonar.sources=backend,frontend/src
+            -Dsonar.tests=tests,frontend/src
+            -Dsonar.test.inclusions=tests/**/test_*.py,**/*.test.ts,**/*.test.tsx,**/*.spec.ts
+            -Dsonar.python.coverage.reportPaths=coverage.xml
+            -Dsonar.javascript.lcov.reportPaths=frontend/coverage/lcov.info
+            -Dsonar.coverage.exclusions=tests/**,**/*.test.ts,**/*.test.tsx,**/*.spec.ts,**/__pycache__/**,**/venv/**,.venv/**,frontend/dist/**,frontend/build/**
+            -Dsonar.qualitygate.wait=true
+
+  frontend-build:
+    needs: [detect-changes, frontend-lint]
+    if: |
+      needs.detect-changes.outputs.frontend_changed == 'true' ||
+      needs.detect-changes.outputs.workflow_changed == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -146,13 +256,11 @@ jobs:
         run: npm --prefix frontend run build
 
   frontend-e2e:
-    needs: [detect-changes, frontend-build, sonar-analysis]
+    needs: [detect-changes, frontend-build]
     if: |
-      always() &&
-      (needs.sonar-analysis.result == 'success' || needs.sonar-analysis.result == 'skipped') &&
-      (needs.detect-changes.outputs.frontend_changed == 'true' ||
-       needs.detect-changes.outputs.backend_changed == 'true' ||
-       needs.detect-changes.outputs.workflow_changed == 'true')
+      needs.detect-changes.outputs.frontend_changed == 'true' ||
+      needs.detect-changes.outputs.backend_changed == 'true' ||
+      needs.detect-changes.outputs.workflow_changed == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -189,95 +297,3 @@ jobs:
       - name: Run Frontend End-to-End Tests
         working-directory: frontend
         run: npm run test:e2e
-
-  backend-test:
-    needs: detect-changes
-    if: |
-      needs.detect-changes.outputs.backend_changed == 'true' ||
-      needs.detect-changes.outputs.workflow_changed == 'true'
-    runs-on: ubuntu-latest
-
-    services:
-      mongodb:
-        image: mongo:7
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --eval 'db.runCommand({ ping: 1 })'"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          cache: 'pip'
-
-      - name: Install Backend Dependencies
-        run: |
-          python -m pip install --only-binary=:all: -r requirements.txt
-
-      - name: Compile Python Bytecode
-        run: python -m compileall -q backend
-
-      - name: Initialize demo data in MongoDB
-        run: python -m backend.cli init --demo
-
-      - name: Run unit and integration tests
-        run: python -m unittest discover -s tests -p "test_*.py" -v
-
-      - name: Smoke test Flask API
-        shell: bash
-        run: |
-          set -euo pipefail
-          python -m backend.server --host 127.0.0.1 --port 8000 > server.log 2>&1 &
-          SERVER_PID=$!
-          trap 'kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true' EXIT
-
-          for attempt in {1..30}; do
-            if curl --silent --fail http://127.0.0.1:8000/api/health -o health.json; then
-              break
-            fi
-            sleep 1
-          done
-          python -c "import json; data=json.load(open('health.json')); assert data['ok'] and data['storage']=='mongodb' and data['demo_data']"
-          curl --silent --fail http://127.0.0.1:8000/api/menus -o menus.json
-          python -c "import json; assert len(json.load(open('menus.json'))) == 7"
-
-  sonar-analysis:
-    needs: backend-test
-    if: |
-      always() &&
-      vars.SONAR_ENABLED == 'true' &&
-      (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
-      (needs.detect-changes.outputs.frontend_changed == 'true' ||
-       needs.detect-changes.outputs.backend_changed == 'true' ||
-       needs.detect-changes.outputs.workflow_changed == 'true')
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Scan project
-        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_HOST_URL: https://sonarcloud.io
-        with:
-          args: >
-            -Dsonar.projectKey=${{ secrets.SONAR_PROJECT_KEY }}
-            -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION_KEY }}
-            -Dsonar.sources=backend,frontend/src
-            -Dsonar.tests=tests,frontend/src
-            -Dsonar.test.inclusions=tests/**/test_*.py,**/*.test.ts,**/*.test.tsx,**/*.spec.ts
-            -Dsonar.python.coverage.reportPaths=coverage.xml
-            -Dsonar.javascript.lcov.reportPaths=frontend/coverage/lcov.info
-            -Dsonar.coverage.exclusions=tests/**,**/*.test.ts,**/*.test.tsx,**/*.spec.ts,**/__pycache__/**,**/venv/**,.venv/**,frontend/dist/**,frontend/build/**
-            -Dsonar.qualitygate.wait=true
-          
