@@ -228,10 +228,9 @@ jobs:
         run: python -m backend.cli init --demo
 
       - name: Run unit and integration tests
-        run: coverage run -m unittest discover -s tests -p "test_*.py" -v
-      
-      - name: Create coverage file
-        run: coverage xml -o coverage.xml
+        run: |
+          coverage run -m unittest discover -s tests -p "test_*.py" -v
+          coverage xml -o coverage.xml  
 
       - name: Smoke test Flask API
         shell: bash
@@ -279,4 +278,3 @@ jobs:
             -Dsonar.qualitygate.wait=true
             -Dsonar.qualitygate.timeout=300
             -Dsonar.verbose=true
-            -Dsonar.python.coverage.reportPaths=coverage.xml
