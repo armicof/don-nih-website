@@ -117,7 +117,7 @@ jobs:
         run: npm run lint
 
   frontend-build:
-    needs: [detect-changes, frontend-lint, backend-lint, sonar-analysis]
+    needs: [frontend-lint, backend-lint, sonar-analysis]
     if: |
       always() &&
       (needs.frontend-lint.result == 'success' || needs.frontend-lint.result == 'skipped') &&
