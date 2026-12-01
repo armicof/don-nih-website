@@ -228,9 +228,7 @@ jobs:
         run: python -m backend.cli init --demo
 
       - name: Run unit and integration tests
-        run: |
-          coverage run -m unittest discover -s tests -p "test_*.py" -v
-          coverage xml -o coverage.xml  
+        run: python -m unittest discover -s tests -p "test_*.py" -v
 
       - name: Smoke test Flask API
         shell: bash
@@ -251,7 +249,7 @@ jobs:
           python -c "import json; assert len(json.load(open('menus.json'))) == 7"
 
   sonar-analysis:
-    needs: [detect-changes, backend-test]
+    needs: backend-test
     if: |
       always() &&
       vars.SONAR_ENABLED == 'true' &&
@@ -277,4 +275,4 @@ jobs:
             -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION_KEY }}
             -Dsonar.qualitygate.wait=true
             -Dsonar.qualitygate.timeout=300
-            -Dsonar.verbose=true
+          
