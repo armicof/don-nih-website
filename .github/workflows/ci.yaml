@@ -189,7 +189,7 @@ jobs:
           python -c "import json; assert len(json.load(open('menus.json'))) == 7"
 
   sonar-analysis:
-    needs: [detect-changes, backend-test]
+    needs: [detect-changes, backend-test, frontend-test]
     if: |
       always() &&
       vars.SONAR_ENABLED == 'true' &&
@@ -225,7 +225,6 @@ jobs:
             -Dsonar.test.inclusions=tests/**/test_*.py,**/*.test.ts,**/*.test.tsx,**/*.spec.ts
             -Dsonar.python.coverage.reportPaths=coverage.xml
             -Dsonar.javascript.lcov.reportPaths=frontend/coverage/lcov.info
-            -Dsonar.coverage.exclusions=**/*.tsx,**/*.ts
             -Dsonar.qualitygate.wait=true
 
   frontend-build:
