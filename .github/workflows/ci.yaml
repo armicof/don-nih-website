@@ -330,4 +330,23 @@ jobs:
 
       - name: Run Frontend End-to-End Tests (Cypress)
         working-directory: frontend
-        run: npx --no-install cypress run
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          (cd .. && python -m backend.server --host 127.0.0.1 --port 8000 > /tmp/backend.log 2>&1) &
+          BACKEND_PID=$!
+
+          npx vite preview --host 127.0.0.1 --port 5173 > /tmp/vite.log 2>&1 &
+          FRONTEND_PID=$!
+
+          trap 'kill "$FRONTEND_PID" "$BACKEND_PID" 2>/dev/null || true; wait "$FRONTEND_PID" "$BACKEND_PID" 2>/dev/null || true' EXIT
+
+          for attempt in {1..30}; do
+            if curl --silent --fail http://127.0.0.1:5173 > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+
+          npx --no-install cypress run
