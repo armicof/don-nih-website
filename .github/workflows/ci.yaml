@@ -337,7 +337,7 @@ jobs:
           (cd .. && python -m backend.server --host 127.0.0.1 --port 8000 > /tmp/backend.log 2>&1) &
           BACKEND_PID=$!
 
-          npx vite preview --host 127.0.0.1 --port 5173 > /tmp/vite.log 2>&1 &
+          npm vite preview --host 127.0.0.1 --port 5173 > /tmp/vite.log 2>&1 &
           FRONTEND_PID=$!
 
           cleanup() {
