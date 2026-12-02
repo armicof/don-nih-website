@@ -222,10 +222,11 @@ jobs:
             -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION_KEY }}
             -Dsonar.sources=backend,frontend/src
             -Dsonar.tests=tests,frontend/src
-            -Dsonar.test.inclusions=tests/**/test_*.py,**/*.test.ts,**/*.test.tsx,**/*.spec.ts
+            -Dsonar.test.inclusions=tests/**/test_*.py
             -Dsonar.python.coverage.reportPaths=coverage.xml
             -Dsonar.javascript.lcov.reportPaths=frontend/coverage/lcov.info
             -Dsonar.qualitygate.wait=true
+            -Dsonar.test.exclusions=**/**.ts,**/**.tsx
 
   frontend-build:
     needs: [detect-changes, frontend-lint, backend-test, sonar-analysis]
