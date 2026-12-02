@@ -224,9 +224,7 @@ jobs:
             -Dsonar.tests=tests
             -Dsonar.test.inclusions=tests/**/test_*.py
             -Dsonar.python.coverage.reportPaths=coverage.xml
-            -Dsonar.javascript.lcov.reportPaths=frontend/coverage/lcov.info
             -Dsonar.qualitygate.wait=true
-            -Dsonar.test.exclusions=**/**.tsx
 
   frontend-build:
     needs: [detect-changes, frontend-lint, backend-test, sonar-analysis]
