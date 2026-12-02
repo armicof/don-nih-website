@@ -262,10 +262,10 @@ jobs:
       (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped') &&
       (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
       (needs.detect-changes.outputs.frontend_changed == 'true' ||
-      needs.detect-changes.outputs.backend_changed == 'true' ||
-      needs.detect-changes.outputs.workflow_changed == 'true')
+       needs.detect-changes.outputs.backend_changed == 'true' ||
+       needs.detect-changes.outputs.workflow_changed == 'true')
     runs-on: ubuntu-latest
-  
+
     services:
       mongodb:
         image: mongo:7
@@ -276,47 +276,34 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-  
+
     steps:
       - uses: actions/checkout@v4
-  
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: './frontend/package-lock.json'
-  
+
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           cache: 'pip'
           cache-dependency-path: 'requirements.txt'
-  
+
       - name: Install Frontend Dependencies
         run: npm --prefix frontend ci --ignore-scripts
-  
+
       - name: Prepare esbuild
         run: npm --prefix frontend rebuild esbuild
-  
+
       - name: Install Backend Dependencies
         run: |
           python -m pip install --only-binary=:all: -r requirements.txt
-  
-      - name: Install Chromium System Dependencies (Ubuntu 24.04/26.04 compatible)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
-            libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
-            libgbm1 libasound2t64 libatspi2.0-0 libpango-1.0-0 libcairo2
-          sudo rm -rf /var/lib/apt/lists/*
-  
-      - name: Install Playwright Chromium
+
+      - name: Run Frontend End-to-End Tests (Cypress)
         working-directory: frontend
-        run: ./node_modules/.bin/playwright install chromium
-  
-      - name: Run Frontend End-to-End Tests
-        working-directory: frontend
-        run: npm run test:e2e
+        run: npx cypress run
