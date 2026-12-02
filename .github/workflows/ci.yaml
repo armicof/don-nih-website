@@ -255,18 +255,29 @@ jobs:
       - name: Typecheck & Build Frontend
         run: npm --prefix frontend run build
   
-  frontend-e2e:
-    needs: [detect-changes, frontend-build, sonar-analysis]
-    if: |
-      always() &&
-      needs.frontend-build.result == 'success' &&
-      (needs.sonar-analysis.result == 'success' || needs.sonar-analysis.result == 'skipped') &&
-      (needs.detect-changes.outputs.frontend_changed == 'true' ||
-       needs.detect-changes.outputs.backend_changed == 'true' ||
-       needs.detect-changes.outputs.workflow_changed == 'true')
-    runs-on: ubuntu-latest
+frontend-e2e:
+  needs: [detect-changes, frontend-build, backend-test]
+  if: |
+    always() &&
+    (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped') &&
+    (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
+    (needs.detect-changes.outputs.frontend_changed == 'true' ||
+    needs.detect-changes.outputs.backend_changed == 'true' ||
+    needs.detect-changes.outputs.workflow_changed == 'true')
+  runs-on: ubuntu-latest
 
-    steps:
+  services:
+    mongodb:
+      image: mongo:7
+      ports:
+        - 27017:27017
+      options: >-
+        --health-cmd "mongosh --eval 'db.runCommand({ ping: 1 })'"
+        --health-interval 10s
+        --health-timeout 5s
+        --health-retries 5
+
+  steps:
     - uses: actions/checkout@v4
 
     - name: Setup Node.js
@@ -293,9 +304,18 @@ jobs:
       run: |
         python -m pip install --only-binary=:all: -r requirements.txt
 
+    - name: Install Chromium System Dependencies (Ubuntu 24.04/26.04 compatible)
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
+          libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
+          libgbm1 libasound2t64 libatspi2.0-0 libpango-1.0-0 libcairo2
+        sudo rm -rf /var/lib/apt/lists/*
+
     - name: Install Playwright Chromium
       working-directory: frontend
-      run: ./node_modules/.bin/playwright install --with-deps chromium
+      run: ./node_modules/.bin/playwright install chromium
 
     - name: Run Frontend End-to-End Tests
       working-directory: frontend
