@@ -256,3 +256,110 @@ jobs:
 
       - name: Typecheck & Build Frontend
         run: npm --prefix frontend run build
+
+  frontend-e2e:
+    needs: [detect-changes, frontend-build, backend-test]
+    if: |
+      always() &&
+      (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped') &&
+      (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
+      (needs.detect-changes.outputs.frontend_changed == 'true' ||
+       needs.detect-changes.outputs.backend_changed == 'true' ||
+       needs.detect-changes.outputs.workflow_changed == 'true')
+    runs-on: ubuntu-latest
+
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: './frontend/package-lock.json'
+
+      - name: Cache Cypress binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
+          restore-keys: |
+            cypress-${{ runner.os }}-
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: 'requirements.txt'
+
+      - name: Install Frontend Dependencies
+        run: |
+          npm --prefix frontend ci --ignore-scripts
+
+      - name: Install Cypress Binary
+        working-directory: frontend
+        run: npx cypress install
+
+      - name: Prepare esbuild
+        run: npm --prefix frontend rebuild esbuild
+
+      - name: Build Frontend
+        run: npm --prefix frontend run build
+
+      - name: Install Backend Dependencies
+        run: |
+          python -m pip install --only-binary=:all: -r requirements.txt
+
+      - name: Compile Python Bytecode
+        run: python -m compileall -q backend
+
+      - name: Initialize demo data in MongoDB
+        run: python -m backend.cli init --demo
+
+      - name: Run Frontend End-to-End Tests (Cypress)
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          (cd .. && python -m backend.server --host 127.0.0.1 --port 8000 > /tmp/backend.log 2>&1) &
+          BACKEND_PID=$!
+
+          npx vite preview --host 127.0.0.1 --port 5173 > /tmp/vite.log 2>&1 &
+          FRONTEND_PID=$!
+
+          cleanup() {
+            kill "$FRONTEND_PID" "$BACKEND_PID" 2>/dev/null || true
+            wait "$FRONTEND_PID" "$BACKEND_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          READY=0
+          for attempt in {1..30}; do
+            if curl --silent --fail http://127.0.0.1:5173 > /dev/null; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$READY" -ne 1 ]; then
+            echo "Vite server failed to start on 127.0.0.1:5173"
+            cat /tmp/vite.log || true
+            cat /tmp/backend.log || true
+            exit 1
+          fi
+
+          npx --no-install cypress run
