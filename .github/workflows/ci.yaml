@@ -189,14 +189,12 @@ jobs:
           python -c "import json; assert len(json.load(open('menus.json'))) == 7"
 
   sonar-analysis:
-    needs: [detect-changes, backend-test, frontend-lint]
+    needs: [detect-changes, backend-test]
     if: |
       vars.SONAR_ENABLED == 'true' &&
-      (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
-      (needs.frontend-lint.result == 'success' || needs.frontend-lint.result == 'skipped') &&
-      (needs.detect-changes.outputs.frontend_changed == 'true' ||
-       needs.detect-changes.outputs.backend_changed == 'true' ||
-       needs.detect-changes.outputs.workflow_changed == 'true')
+            (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
+            (needs.detect-changes.outputs.backend_changed == 'true' ||
+             needs.detect-changes.outputs.workflow_changed == 'true')
     runs-on: ubuntu-latest
 
     steps:
@@ -225,7 +223,7 @@ jobs:
             -Dsonar.test.inclusions=tests/**/test_*.py
             -Dsonar.python.coverage.reportPaths=coverage.xml
             -Dsonar.qualitygate.wait=true
-            -Dsonar.coverage.exclusions=**/e2e/**, frontend/**
+            -Dsonar.coverage.exclusions=frontend/**
 
   frontend-build:
     needs: [detect-changes, frontend-lint, backend-test, sonar-analysis]
