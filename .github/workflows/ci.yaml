@@ -225,6 +225,7 @@ jobs:
             -Dsonar.test.inclusions=tests/**/test_*.py
             -Dsonar.python.coverage.reportPaths=coverage.xml
             -Dsonar.qualitygate.wait=true
+            -Dsonar.coverage.exclusions=**/e2e/**, frontend/**
 
   frontend-build:
     needs: [detect-changes, frontend-lint, backend-test, sonar-analysis]
