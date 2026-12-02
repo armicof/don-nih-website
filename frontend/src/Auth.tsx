@@ -30,7 +30,7 @@ export function Auth({ register = false }: { register?: boolean }) {
     });
   };
   return <div className="auth-page">
-    <aside className="auth-story"><a href="#/menu" className="brand"><Coffee size={35} /><span>donnih<span className="brand-dot">.</span></span></a><div><span className="eyebrow">YOUR DAILY LITTLE JOY</span><h1>Kopi yang pas.<br />Hari yang lebih<br /><em>hangat.</em></h1><p>Racik pilihanmu, temukan favorit baru,<br />dan nikmati momen kecil bersama Donnih.</p></div><span className="demo-badge"><ShieldCheck size={15} /> Demo lokal · Bayar di kasir</span></aside>
+    <aside className="auth-story"><a href="#/menu" className="brand"><Coffee size={35} /><span>donnih<span className="brand-dot">.</span></span></a><div><span className="eyebrow">YOUR DAILY LITTLE JOY</span><h1>Kopi yang pas.<br />Hari yang lebih<br /><em>hangat.</em></h1><p>Racik pilihanmu, temukan favorit baru,<br />dan nikmati momen kecil bersama Donnih.</p></div><span className="auth-cash-note"><ShieldCheck size={15} /> Pembayaran di kasir</span></aside>
     <section className="auth-main">
       <svg className="auth-wave top" viewBox="0 0 402 134" preserveAspectRatio="none" aria-hidden="true"><path d="M402 0L402 129C370.5 137 333.5 137.5 293.5 100C255.123 64.021 188.5 80.5 146.5 87C104.5 93.5 27 90 0 28V0H402Z" /></svg>
       <a href="#/menu" className="back-link"><ArrowLeft size={17} /> Kembali ke menu</a>
@@ -45,7 +45,7 @@ export function Auth({ register = false }: { register?: boolean }) {
           <button className="button full" disabled={busy}>{busy ? 'Mohon tunggu…' : register ? 'Buat akun' : 'Masuk'}{!busy && <ArrowRight size={18} />}</button>
         </form>
         <p className="auth-switch">{register ? 'Sudah punya akun?' : 'Belum punya akun?'} <a href={register ? '#/login' : '#/register'}>{register ? 'Masuk' : 'Daftar sekarang'}</a></p>
-        <p className="auth-disclaimer"><ShieldCheck size={16} /> Demo lokal. Tidak ada pembayaran online.</p>
+        <p className="auth-disclaimer"><ShieldCheck size={16} /> Pembayaran dilakukan di kasir.</p>
       </div>
       <svg className="auth-wave bottom" viewBox="0 0 402 134" preserveAspectRatio="none" aria-hidden="true"><path d="M0 133.377L0 4.37683C31.5 -3.62317 68.5 -4.12317 108.5 33.3768C146.877 69.3558 213.5 52.8768 255.5 46.3768C297.5 39.8768 375 43.3768 402 105.377V133.377H0Z" /></svg>
     </section>

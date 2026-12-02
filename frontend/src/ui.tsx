@@ -42,7 +42,7 @@ export function StatusBadge({ status }: { status: OrderStatus }) {
   return <span className={`status status-${status.toLowerCase()}`}>{status === 'COMPLETED' && <Check size={13} />}{statusLabels[status]}</span>;
 }
 export function PaymentNotice() {
-  return <div className="payment-note"><span className="eyebrow">CASH · PENDING</span><strong>Pembayaran belum diverifikasi; bayar di kasir</strong><p>Demo lokal — tidak ada pembayaran online. Status pesanan bukan bukti pembayaran.</p></div>;
+  return <div className="payment-note"><span className="eyebrow">CASH · PENDING</span><strong>Pembayaran belum diverifikasi; bayar di kasir</strong><p>Status pesanan bukan bukti pembayaran.</p></div>;
 }
 export function PageHeading({ eyebrow, title, description, children }: { eyebrow?: string; title: string; description?: string; children?: ReactNode }) {
   return <div className="page-heading"><div>{eyebrow && <span className="eyebrow">{eyebrow}</span>}<h1>{title}</h1>{description && <p>{description}</p>}</div>{children}</div>;
