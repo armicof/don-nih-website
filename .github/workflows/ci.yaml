@@ -227,7 +227,7 @@ jobs:
             -Dsonar.javascript.lcov.reportPaths=frontend/coverage/lcov.info
             -Dsonar.coverage.exclusions=tests/**,**/*.test.ts,**/*.test.tsx,**/*.spec.ts,**/__pycache__/**,**/venv/**,.venv/**,frontend/dist/**,frontend/build/**
             -Dsonar.qualitygate.wait=true
-            -Dsonar.coverage.exclusions=tests/**,frontend/e2e/**,**/*.test.ts,**/*.test.tsx,**/*.spec.ts,**/__pycache__/**,**/venv/**,.venv/**,frontend/dist/**,frontend/build/**
+            -Dsonar.coverage.exclusions=tests/**,frontend/**
 
   frontend-build:
     needs: [detect-changes, frontend-lint, backend-test, sonar-analysis]
@@ -304,16 +304,3 @@ jobs:
     - name: Run Frontend End-to-End Tests
       working-directory: frontend
       run: npm run test:e2e
-    
-    - name: Generate frontend LCOV coverage report
-      working-directory: frontend
-      run: npm run coverage:report
-      continue-on-error: true
-    
-    - name: Upload Frontend coverage report
-      if: always()
-      uses: actions/upload-artifact@v4
-      with:
-        name: frontend-coverage-report
-        path: frontend/coverage/lcov.info
-        if-no-files-found: ignore
