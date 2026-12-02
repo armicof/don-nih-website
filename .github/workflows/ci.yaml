@@ -189,11 +189,11 @@ jobs:
           python -c "import json; assert len(json.load(open('menus.json'))) == 7"
 
   sonar-analysis:
-    needs: [detect-changes, backend-test, frontend-test]
+    needs: [detect-changes, backend-test, frontend-lint]
     if: |
-      always() &&
       vars.SONAR_ENABLED == 'true' &&
       (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
+      (needs.frontend-lint.result == 'success' || needs.frontend-lint.result == 'skipped') &&
       (needs.detect-changes.outputs.frontend_changed == 'true' ||
        needs.detect-changes.outputs.backend_changed == 'true' ||
        needs.detect-changes.outputs.workflow_changed == 'true')
