@@ -363,3 +363,12 @@ jobs:
           fi
 
           npx --no-install cypress run
+
+      - name: Upload Cypress screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-screenshots
+          path: frontend/cypress/screenshots
+          if-no-files-found: ignore          
+  
