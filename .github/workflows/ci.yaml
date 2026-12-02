@@ -111,8 +111,7 @@ jobs:
 
       - name: Install Frontend Dependencies
         run: |
-          npm --prefix frontend install --ignore-scripts  
-          npm --prefix frontend ci --ignore-scripts  
+          npm --prefix frontend ci --ignore-scripts
 
       - name: Lint Frontend
         working-directory: frontend
@@ -194,9 +193,9 @@ jobs:
     needs: [detect-changes, backend-test]
     if: |
       vars.SONAR_ENABLED == 'true' &&
-            (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
-            (needs.detect-changes.outputs.backend_changed == 'true' ||
-             needs.detect-changes.outputs.workflow_changed == 'true')
+      (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
+      (needs.detect-changes.outputs.backend_changed == 'true' ||
+       needs.detect-changes.outputs.workflow_changed == 'true')
     runs-on: ubuntu-latest
 
     steps:
@@ -237,28 +236,27 @@ jobs:
       (needs.detect-changes.outputs.frontend_changed == 'true' ||
        needs.detect-changes.outputs.workflow_changed == 'true')
     runs-on: ubuntu-latest
-  
+
     steps:
       - uses: actions/checkout@v4
-  
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: './frontend/package-lock.json'
-  
+
       - name: Install Frontend Dependencies
         run: |
-            npm --prefix frontend install --ignore-scripts  
-            npm --prefix frontend ci --ignore-scripts  
-  
+          npm --prefix frontend ci --ignore-scripts
+
       - name: Prepare esbuild
         run: npm --prefix frontend rebuild esbuild
-  
+
       - name: Typecheck & Build Frontend
         run: npm --prefix frontend run build
-  
+
   frontend-e2e:
     needs: [detect-changes, frontend-build, backend-test]
     if: |
@@ -291,6 +289,14 @@ jobs:
           cache: 'npm'
           cache-dependency-path: './frontend/package-lock.json'
 
+      - name: Cache Cypress binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
+          restore-keys: |
+            cypress-${{ runner.os }}-
+
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -300,8 +306,11 @@ jobs:
 
       - name: Install Frontend Dependencies
         run: |
-            npm --prefix frontend install --ignore-scripts  
-            npm --prefix frontend ci --ignore-scripts
+          npm --prefix frontend ci --ignore-scripts
+
+      - name: Install Cypress Binary
+        working-directory: frontend
+        run: npx cypress install
 
       - name: Prepare esbuild
         run: npm --prefix frontend rebuild esbuild
