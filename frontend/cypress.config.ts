@@ -9,7 +9,6 @@ export default defineConfig({
   e2e: {
     baseUrl,
     specPattern: 'e2e/**/*.cy.{ts,tsx}',
-    supportFile: 'e2e/support/e2e.ts',
     video: false,
     screenshotOnRunFailure: true,
     setupNodeEvents(_on, config) {
