@@ -167,6 +167,15 @@ Repository ini menggunakan GitHub Actions untuk otomasi pengujian, analisis kual
 
 Mendeteksi perubahan berkas menggunakan `tj-actions/changed-files@v47` dan menghasilkan output `frontend_changed`, `backend_changed`, serta `workflow_changed` agar job berikutnya berjalan secara selektif.
 
+#### Job: `frontend-lint`
+
+Berjalan sebelum `frontend-build` apabila `frontend_changed == 'true'` atau `workflow_changed == 'true'`.
+
+1. Checkout repository.
+2. Menyiapkan Node.js `22` dengan cache `npm` (`./frontend/package-lock.json`).
+3. Menginstal dependensi frontend (`npm --prefix frontend ci`).
+4. Menjalankan pemeriksaan kualitas dan gaya penulisan kode menggunakan ESLint.
+
 #### Job: `frontend-build`
 
 Berjalan apabila `frontend_changed == 'true'` atau `workflow_changed == 'true'`.
