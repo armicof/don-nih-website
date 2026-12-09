@@ -504,34 +504,40 @@ class Application:
                     'updated_at': timestamp,
                 }
             )
+            if order_details:
+                db['order_details'].insert_many(order_details)
+            db['order_events'].update_one(
+                {'order_id': oid, 'status': 'WAITING'},
+                {
+                    '$setOnInsert': {
+                        'id': _next_seq(db, 'order_events'),
+                        'order_id': oid,
+                        'status': 'WAITING',
+                        'actor_id': user['id'],
+                        'created_at': timestamp,
+                    }
+                },
+                upsert=True,
+            )
+            db['carts'].delete_many({'user_id': user['id']})
+            db['orders'].update_one(
+                {'id': oid, 'user_id': user['id'], 'idempotency_key': key},
+                {'$set': {'checkout_complete': True}},
+            )
         except DuplicateKeyError:
             existing_order = None
-            for _ in range(50):
-                existing_order = db['orders'].find_one({'user_id': user['id'], 'idempotency_key': key}, {'id': 1})
+            for _ in range(100):
+                existing_order = db['orders'].find_one(
+                    {'user_id': user['id'], 'idempotency_key': key},
+                    {'id': 1},
+                )
                 if existing_order:
                     break
                 time.sleep(0.02)
-            if existing_order:
-                return Response(self._wait_for_checkout(db, existing_order['id']), 200)
-            raise
+            if not existing_order:
+                raise
 
-        db['order_events'].update_one(
-            {'order_id': oid, 'status': 'WAITING'},
-            {
-                '$setOnInsert': {
-                    'id': _next_seq(db, 'order_events'),
-                    'order_id': oid,
-                    'status': 'WAITING',
-                    'actor_id': user['id'],
-                    'created_at': timestamp,
-                }
-            },
-            upsert=True,
-        )
-        if order_details:
-            db['order_details'].insert_many(order_details)
-        db['carts'].delete_many({'user_id': user['id']})
-        db['orders'].update_one({'id': oid}, {'$set': {'checkout_complete': True}})
+            return Response(self._wait_for_checkout(db, existing_order['id']), 200)
 
         order_data = self.order(db, oid)
         if order_details and not order_data.get('items'):

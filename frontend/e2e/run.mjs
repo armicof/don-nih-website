@@ -184,12 +184,19 @@ try {
   await cli('promote-admin', '--email', adminEmail);
   console.log(`[e2e] Real production app ready at ${baseURL}; generated admin provisioned through CLI.`);
 
+  const cypressBin = join(frontend, 'node_modules', '.bin', process.platform === 'win32' ? 'cypress.cmd' : 'cypress');
   tests = start(
-    process.execPath,
-    [require.resolve('@playwright/test/cli'), 'test', ...process.argv.slice(2)],
+    cypressBin,
+    ['run', '--browser', 'electron', ...process.argv.slice(2)],
     {
       cwd: frontend,
-      env: { ...env, E2E_BASE_URL: baseURL, E2E_ADMIN_EMAIL: adminEmail, E2E_ADMIN_PASSWORD: adminPassword },
+      env: {
+        ...env,
+        CYPRESS_BASE_URL: baseURL,
+        E2E_BASE_URL: baseURL,
+        E2E_ADMIN_EMAIL: adminEmail,
+        E2E_ADMIN_PASSWORD: adminPassword,
+      },
       stdio: 'inherit',
       detached: process.platform !== 'win32',
     }
