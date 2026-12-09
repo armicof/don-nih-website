@@ -1,4 +1,4 @@
-name: CI — Don.Nih! (Frontend, Backend & MongoDB)
+name: CI - Testing for Integration
 
 on:
   push:
@@ -116,7 +116,7 @@ jobs:
         run: npm run lint
 
   frontend-test:
-    needs: [detect-changes, frontend-lint]
+    needs: frontend-lint
     if: |
       always() &&
       (needs.frontend-lint.result == 'success' || needs.frontend-lint.result == 'skipped') &&
@@ -153,7 +153,7 @@ jobs:
           if-no-files-found: ignore
 
   backend-test:
-    needs: [detect-changes, backend-lint]
+    needs: backend-lint
     if: |
       always() &&
       (needs.backend-lint.result == 'success' || needs.backend-lint.result == 'skipped') &&
@@ -225,7 +225,7 @@ jobs:
           python -c "import json; assert len(json.load(open('menus.json'))) == 7"
 
   sonar-analysis:
-    needs: [detect-changes, backend-test]
+    needs: [backend-test, frontend-test]
     if: |
       vars.SONAR_ENABLED == 'true' &&
       (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
@@ -262,7 +262,7 @@ jobs:
             -Dsonar.coverage.exclusions=frontend/**
 
   frontend-build:
-    needs: [detect-changes, frontend-lint, frontend-test, backend-test, sonar-analysis]
+    needs: sonar-analysis
     if: |
       always() &&
       (needs.frontend-lint.result == 'success' || needs.frontend-lint.result == 'skipped') &&
@@ -299,7 +299,7 @@ jobs:
         run: npm --prefix frontend run build
 
   e2e:
-    needs: [detect-changes, frontend-build, backend-test]
+    needs: frontend-build
     if: |
       always() &&
       (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped') &&
