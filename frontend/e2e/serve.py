@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+import socket
 import sys
 from urllib.parse import urlparse
 from pymongo import MongoClient
@@ -33,9 +34,27 @@ def resolve_database_arg():
     return db_name
 
 
+def pick_free_port(host: str = "127.0.0.1") -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind((host, 0))
+        return int(s.getsockname()[1])
+
+
 def main() -> None:
+    host = "127.0.0.1"
+    raw_port = os.environ.get("E2E_PORT", "").strip()
+    port = int(raw_port) if raw_port else pick_free_port(host)
+
     database = resolve_database_arg()
     server = create_server(database)
+
+    # Jika objek server punya atribut/method port atau server_address, pastikan selaras
+    if hasattr(server, "server_address") and isinstance(server.server_address, tuple):
+        actual_port = server.server_address[1] or port
+    else:
+        actual_port = port
+
+    print(f"E2E_READY http://{host}:{actual_port}", flush=True)
     server.serve_forever()
 
 
