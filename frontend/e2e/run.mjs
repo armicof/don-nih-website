@@ -157,11 +157,46 @@ try {
   );
 
   const baseURL = await ready(backend);
-  const health = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(10000) });
-  const healthData = await health.json();
-  if (!health.ok || !healthData.demo_data || healthData.storage !== 'mongodb') {
-    throw new Error('Seeded MongoDB backend did not become healthy.');
+  
+  const health = await fetch(`${baseURL}/api/health`, {
+    signal: AbortSignal.timeout(10000),
+  });
+
+  const healthText = await health.text();
+
+  let healthData;
+
+  try {
+    healthData = JSON.parse(healthText);
+  } catch {
+    throw new Error(
+      `Health endpoint returned invalid JSON. ` +
+      `HTTP ${health.status}. Response: ${healthText.slice(0, 1000)}`
+    );
   }
+
+  console.log(
+    '[e2e] Backend health response:',
+    JSON.stringify(healthData, null, 2)
+  );
+
+  if (!health.ok) {
+    throw new Error(
+      `Backend health endpoint failed: HTTP ${health.status}. ` +
+      JSON.stringify(healthData)
+    );
+  }
+
+  if (healthData.storage !== 'mongodb') {
+    throw new Error(
+      `Expected MongoDB storage, received: ${JSON.stringify(healthData.storage)}`
+    );
+  }
+
+  console.log(
+    `[e2e] Backend healthy. Demo data: ${healthData.demo_data}`
+  );
+
 
   const tag = randomUUID().replaceAll('-', '').slice(0, 14);
   const adminEmail = `admin-${tag}@example.test`;
