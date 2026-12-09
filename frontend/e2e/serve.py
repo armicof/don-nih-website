@@ -1,18 +1,13 @@
 import os
-import sys
-from pathlib import Path
 from urllib.parse import urlparse
 from pymongo import MongoClient
 
-# Running a script by path sets sys.path[0] to frontend/e2e, not the repo root.
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
+# Sesuaikan import ini dengan lokasi definisi create_server di proyekmu
 from backend.server import create_server
 
 
 def resolve_database_arg():
-    uri = os.environ.get("MONGODB_URI", "").strip()
+    uri = os.environ.get("MONGODB_SMOKETEST_URI", "").strip()
     db_name = os.environ.get("MONGODB_DB_NAME", "").strip()
 
     if not db_name and uri:
