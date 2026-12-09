@@ -9,7 +9,7 @@ export function readApi<T = unknown>(path: string): Cypress.Chainable<T> {
       `${path}: ${response.status} ${JSON.stringify(response.body)}`
     ).to.be.true;
     return response.body;
-  });
+  }) as unknown as Cypress.Chainable<T>;
 }
 
 // Observe real network responses; no cy.intercept stubs or API fixtures.
@@ -61,7 +61,7 @@ export function mutation<T = unknown>(
     expect(reqHeaders['content-type'] || '').to.include('application/json');
     expect(reqHeaders['authorization']).to.be.undefined;
     return matchedBody as T;
-  });
+  }) as unknown as Cypress.Chainable<T>;
 }
 
 export function login(email: string, password: string, admin = false) {
