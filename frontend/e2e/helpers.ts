@@ -1,72 +1,140 @@
-import { expect, type Page } from '@playwright/test';
-
-export async function go(page: Page, path: string) {
-  await page.goto(`/#${path}`);
+export function go(path: string) {
+  return cy.visit(`/#${path}`);
 }
 
-export async function readApi<T>(page: Page, path: string): Promise<T> {
-  const response = await page.request.get(`/api${path}`);
-  expect(response.ok(), `${path}: ${response.status()} ${await response.text()}`).toBeTruthy();
-  return response.json() as Promise<T>;
-}
-
-// Observe real network responses; no routes, interception, or API fixtures.
-export async function mutation<T>(page: Page, path: string, method: string, action: () => Promise<unknown>, status = 200): Promise<T> {
-  const [response] = await Promise.all([
-    page.waitForResponse(response => new URL(response.url()).pathname === `/api${path}` && response.request().method() === method),
-    action(),
-  ]);
-  expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
-  const headers = response.request().headers();
-  expect(headers['x-requested-with']).toBe('donnih-web');
-  expect(headers['content-type']).toContain('application/json');
-  expect(headers.authorization).toBeUndefined();
-  return response.json() as Promise<T>;
-}
-
-export async function login(page: Page, email: string, password: string, admin = false) {
-  await go(page, '/login');
-  await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await mutation(page, '/auth/login', 'POST', () => page.getByRole('button', { name: 'Masuk', exact: true }).click());
-  await expect(page).toHaveURL(admin ? /#\/admin\/orders$/ : /#\/menu$/);
-}
-
-export async function logout(page: Page) {
-  await go(page, '/profile');
-  await page.getByRole('button', { name: 'Keluar', exact: true }).click();
-  await mutation(page, '/auth/logout', 'POST', () => page.getByRole('dialog').getByRole('button', { name: 'Keluar', exact: true }).click());
-  await expect(page).toHaveURL(/#\/menu$/);
-}
-
-export async function noOverflow(page: Page) {
-  await expect(page.locator('.loading, .skeleton')).toHaveCount(0);
-  const dimensions = await page.evaluate(() => ({
-    viewport: innerWidth,
-    document: document.documentElement.scrollWidth,
-    body: document.body.scrollWidth,
-  }));
-  expect(dimensions.document, `Document overflow: ${JSON.stringify(dimensions)}`).toBeLessThanOrEqual(dimensions.viewport);
-  expect(dimensions.body, `Body overflow: ${JSON.stringify(dimensions)}`).toBeLessThanOrEqual(dimensions.viewport);
-  for (const dialog of await page.locator('dialog[open]').all()) {
-    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1), 'Dialog horizontal overflow').toBeTruthy();
-  }
-}
-
-export async function loadedImage(page: Page, alt: string) {
-  const image = page.getByRole('img', { name: alt, exact: true });
-  await expect(image).toBeVisible();
-  await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-}
-
-export function observeBrowser(page: Page, failures: string[]) {
-  page.on('pageerror', error => failures.push(error.message));
-  page.on('console', message => {
-    if (message.type() === 'error' && /Content Security Policy|Refused to|pattern attribute value/i.test(message.text())) failures.push(message.text());
+export function readApi<T = unknown>(path: string): Cypress.Chainable<T> {
+  return cy.request<T>('GET', `/api${path}`).then((response) => {
+    expect(
+      response.isOkStatusCode,
+      `${path}: ${response.status} ${JSON.stringify(response.body)}`
+    ).to.be.true;
+    return response.body;
   });
-  page.on('response', response => {
-    if (new URL(response.url()).pathname.startsWith('/api/') && response.status() >= 400) {
-      failures.push(`${response.request().method()} ${response.url()} returned ${response.status()}`);
-    }
+}
+
+// Observe real network responses; no cy.intercept stubs or API fixtures.
+export function mutation<T = unknown>(
+  path: string,
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  action: () => void,
+  status = 200
+): Cypress.Chainable<T> {
+  const expectedPath = `/api${path}`;
+  let matchedBody: T | undefined;
+  let matchedStatus = 0;
+  let matchedRaw = '';
+  let reqHeaders: Record<string, string> = {};
+  let sawResponse = false;
+
+  cy.window({ log: false }).then((win) => {
+    const origFetch = win.fetch.bind(win);
+    cy.wrap(null, { log: false }).then(() => {
+      win.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+        const rawUrl = typeof input === 'string' || input instanceof URL ? String(input) : input.url;
+        const resolvedUrl = new URL(rawUrl, win.location.origin);
+        const reqMethod = (init?.method || (typeof input !== 'string' && !(input instanceof URL) ? input.method : 'GET')).toUpperCase();
+        const res = await origFetch(input, init);
+        if (resolvedUrl.pathname === expectedPath && reqMethod === method) {
+          sawResponse = true;
+          matchedStatus = res.status;
+          const clone = res.clone();
+          matchedRaw = await clone.text();
+          try {
+            matchedBody = JSON.parse(matchedRaw) as T;
+          } catch {
+            matchedBody = matchedRaw as unknown as T;
+          }
+          const h = new Headers(init?.headers || (typeof input !== 'string' && !(input instanceof URL) ? input.headers : undefined));
+          reqHeaders = Object.fromEntries(h.entries());
+        }
+        return res;
+      };
+    });
+  });
+
+  action();
+
+  return cy.wrap(null, { log: false }).then(() => {
+    expect(sawResponse, `Expected fetch response for ${method} ${expectedPath}`).to.be.true;
+    expect(matchedStatus, `${method} ${path}: ${matchedRaw}`).to.equal(status);
+    expect(reqHeaders['x-requested-with']).to.equal('donnih-web');
+    expect(reqHeaders['content-type'] || '').to.include('application/json');
+    expect(reqHeaders['authorization']).to.be.undefined;
+    return matchedBody as T;
+  });
+}
+
+export function login(email: string, password: string, admin = false) {
+  go('/login');
+  cy.contains('label', /^Email$/i).parent().find('input').clear().type(email);
+  cy.contains('label', /^Password$/i).parent().find('input').clear().type(password, { log: false });
+  mutation('/auth/login', 'POST', () => {
+    cy.contains('button', /^Masuk$/).click();
+  });
+  cy.url().should('match', admin ? /#\/admin\/orders$/ : /#\/menu$/);
+}
+
+export function logout() {
+  go('/profile');
+  cy.contains('button', /^Keluar$/).click();
+  mutation('/auth/logout', 'POST', () => {
+    cy.get('[role="dialog"]').contains('button', /^Keluar$/).click();
+  });
+  cy.url().should('match', /#\/menu$/);
+}
+
+export function noOverflow() {
+  cy.get('.loading, .skeleton').should('have.length', 0);
+  cy.window().then((win) => {
+    const dimensions = {
+      viewport: win.innerWidth,
+      document: win.document.documentElement.scrollWidth,
+      body: win.document.body.scrollWidth,
+    };
+    expect(dimensions.document, `Document overflow: ${JSON.stringify(dimensions)}`).to.be.at.most(dimensions.viewport);
+    expect(dimensions.body, `Body overflow: ${JSON.stringify(dimensions)}`).to.be.at.most(dimensions.viewport);
+  });
+  cy.get('body').then(($body) => {
+    const openDialogs = $body.find('dialog[open]');
+    openDialogs.each((_, el) => {
+      expect(el.scrollWidth, 'Dialog horizontal overflow').to.be.at.most(el.clientWidth + 1);
+    });
+  });
+}
+
+export function loadedImage(alt: string) {
+  cy.get(`img[alt="${alt}"]`)
+    .should('be.visible')
+    .and(($img) => {
+      const img = $img[0] as HTMLImageElement;
+      expect(img.naturalWidth).to.be.greaterThan(0);
+    });
+}
+
+export function observeBrowser(failures: string[]) {
+  Cypress.on('uncaught:exception', (err) => {
+    failures.push(err.message);
+    return false;
+  });
+  cy.on('window:before:load', (win) => {
+    const origError = win.console.error.bind(win.console);
+    win.console.error = (...args: unknown[]) => {
+      const text = args.map(String).join(' ');
+      if (/Content Security Policy|Refused to|pattern attribute value/i.test(text)) {
+        failures.push(text);
+      }
+      origError(...args);
+    };
+    const origFetch = win.fetch.bind(win);
+    win.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const rawUrl = typeof input === 'string' || input instanceof URL ? String(input) : input.url;
+      const resolvedUrl = new URL(rawUrl, win.location.origin);
+      const method = (init?.method || (typeof input !== 'string' && !(input instanceof URL) ? input.method : 'GET')).toUpperCase();
+      const res = await origFetch(input, init);
+      if (resolvedUrl.pathname.startsWith('/api/') && res.status >= 400) {
+        failures.push(`${method} ${resolvedUrl.toString()} returned ${res.status}`);
+      }
+      return res;
+    };
   });
 }

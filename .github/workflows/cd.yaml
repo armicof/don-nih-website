@@ -50,7 +50,7 @@ jobs:
           [[ "$EC2_APP_DIR" == /* ]] || { echo "EC2_APP_DIR must be an absolute path"; exit 1; }
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -72,7 +72,9 @@ jobs:
               f"git reset --hard {revision}; "
               "python3 -m venv .venv; "
               ".venv/bin/python -m pip install -r requirements.txt; "
-              "npm --prefix frontend ci; npm --prefix frontend run build; "
+              "npm --prefix frontend ci --ignore-scripts; "
+              "npm --prefix frontend rebuild esbuild; "
+              "npm --prefix frontend run build; "
               f"sudo systemctl restart {service}"
           )
           command = "sudo -u ubuntu bash -lc " + shlex.quote(deploy)

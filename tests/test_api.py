@@ -5,10 +5,7 @@ Admin fixtures are provisioned out of band, like the local CLI, never via the AP
 """
 
 from __future__ import annotations
-import sys
-import threading
-import time
-import unittest
+
 import base64
 import hashlib
 import json
@@ -16,6 +13,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 import unittest
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -414,6 +412,80 @@ class APIIntegrationTests(_MongoTestCase):
             with self.subTest(anonymous=path):
                 self.expect(self.client, method, path, status=401)
         self.assertEqual(self.expect(client, 'GET', '/api/auth/me')['user'], user)
+
+    def test_require_login_blocks_unauthenticated_and_expired_tokens_across_protected_routes(self):
+        client, _ = self.signup()
+        expired_client = Client(self.server, client.token)
+        self.db_handle()['sessions'].update_many({}, {'$set': {'expires_at': int(time.time()) - 10}})
+
+        protected_routes = [
+            ('GET', '/api/favorites', None),
+            ('PUT', f'/api/favorites/{self.menu["id"]}', None),
+            ('DELETE', f'/api/favorites/{self.menu["id"]}', None),
+            ('GET', '/api/cart', None),
+            ('POST', '/api/cart', {'menu_id': self.menu['id'], 'topping_ids': self.selection, 'quantity': 1}),
+            ('PATCH', '/api/cart/1', {'quantity': 2}),
+            ('DELETE', '/api/cart/1', None),
+            ('GET', '/api/orders', None),
+            ('GET', '/api/orders/1', None),
+            ('POST', '/api/orders', {'idempotency_key': 'unauth-checkout-0001'}),
+            ('PATCH', '/api/profile', {'fullname': 'Blocked Update'}),
+            ('POST', '/api/uploads', {'kind': 'avatar', 'data_url': data_url()}),
+            ('GET', '/api/admin/menus', None),
+            ('POST', '/api/admin/menus', {'name': 'X', 'category': 'COFFEE', 'price': 1000, 'img': '/images/LogoDonnih.png'}),
+            ('PATCH', f'/api/admin/menus/{self.menu["id"]}', {'price': 1000}),
+            ('DELETE', f'/api/admin/menus/{self.menu["id"]}', None),
+            ('GET', '/api/admin/toppings', None),
+            ('POST', '/api/admin/toppings', {'name': 'Extra', 'price': 1000}),
+            ('PATCH', f'/api/admin/toppings/{self.extra["id"]}', {'price': 1000}),
+            ('DELETE', f'/api/admin/toppings/{self.extra["id"]}', None),
+            ('GET', '/api/admin/orders', None),
+            ('PATCH', '/api/admin/orders/1/status', {'expected_status': 'WAITING', 'order_status': 'CONFIRMED'}),
+        ]
+
+        for method, path, payload in protected_routes:
+            with self.subTest(actor='anonymous', method=method, path=path):
+                self.expect(self.client, method, path, payload, 401)
+            with self.subTest(actor='expired_session', method=method, path=path):
+                self.expect(expired_client, method, path, payload, 401)
+
+        self.assertEqual(len(self.docs('users')), 1)
+        self.assertEqual(self.docs('carts'), [])
+        self.assertEqual(self.docs('orders'), [])
+
+    def test_auth_login_requires_valid_credentials_and_relogin_after_logout(self):
+        client, user = self.signup('alice')
+        logout_res = client.request('POST', '/api/auth/logout')
+        self.assertEqual(logout_res.status, 200)
+
+        for missing_fields in (
+            {},
+            {'email': 'alice@example.test'},
+            {'password': PASSWORD},
+            {'email': '', 'password': PASSWORD},
+            {'email': 'alice@example.test', 'password': ''},
+        ):
+            with self.subTest(missing_fields=missing_fields):
+                self.expect(self.client, 'POST', '/api/auth/login', missing_fields, 400)
+
+        relogin = Client(self.server)
+        res = relogin.request(
+            'POST',
+            '/api/auth/login',
+            {'email': 'alice@example.test', 'password': PASSWORD},
+        )
+        self.assertEqual(res.status, 200)
+        self.assertEqual(res.data['user'], user)
+        self.assertTrue(relogin.token)
+        self.assertEqual(self.expect(relogin, 'GET', '/api/auth/me')['user'], user)
+
+    def test_auth_me_returns_null_user_with_200_when_unauthenticated(self):
+        anon_res = self.expect(self.client, 'GET', '/api/auth/me', status=200)
+        self.assertIsNone(anon_res['user'])
+
+        bogus_client = Client(self.server, 'nonexistent-session-token')
+        bogus_res = self.expect(bogus_client, 'GET', '/api/auth/me', status=200)
+        self.assertIsNone(bogus_res['user'])
 
     def test_favorites_are_idempotent_and_owned_by_session(self):
         alice, a = self.signup('alice')
