@@ -94,9 +94,7 @@ jobs:
 
   frontend-lint:
     needs: detect-changes
-    if: |
-      needs.detect-changes.outputs.frontend_changed == 'true' ||
-      needs.detect-changes.outputs.workflow_changed == 'true'
+    if: needs.detect-changes.outputs.frontend_changed == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -227,12 +225,16 @@ jobs:
             -Dsonar.coverage.exclusions=frontend/**
 
   frontend-build:
-    needs: [detect-changes, sonar-analysis]
+    needs: [detect-changes, frontend-lint, backend-test, sonar-analysis]
     if: |
       always() &&
       (needs.frontend-lint.result == 'success' || needs.frontend-lint.result == 'skipped') &&
-      (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
-      (needs.sonar-analysis.result == 'success' || needs.sonar-analysis.result == 'skipped') &&
+      (needs.detect-changes.outputs.backend_changed == 'true' &&
+       needs.backend-test.result == 'success' &&
+       needs.sonar-analysis.result == 'success' ||
+       needs.detect-changes.outputs.backend_changed != 'true' &&
+       (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
+       (needs.sonar-analysis.result == 'success' || needs.sonar-analysis.result == 'skipped')) &&
       (needs.detect-changes.outputs.frontend_changed == 'true' ||
        needs.detect-changes.outputs.backend_changed == 'true' ||
        needs.detect-changes.outputs.workflow_changed == 'true')
