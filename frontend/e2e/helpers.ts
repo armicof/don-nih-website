@@ -28,40 +28,46 @@ export function mutation<T = unknown>(
 
   cy.window({ log: false }).then((win) => {
     const origFetch = win.fetch.bind(win);
-    cy.wrap(null, { log: false }).then(() => {
-      win.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-        const rawUrl = typeof input === 'string' || input instanceof URL ? String(input) : input.url;
-        const resolvedUrl = new URL(rawUrl, win.location.origin);
-        const reqMethod = (init?.method || (typeof input !== 'string' && !(input instanceof URL) ? input.method : 'GET')).toUpperCase();
-        const res = await origFetch(input, init);
-        if (resolvedUrl.pathname === expectedPath && reqMethod === method) {
-          sawResponse = true;
-          matchedStatus = res.status;
-          const clone = res.clone();
-          matchedRaw = await clone.text();
-          try {
-            matchedBody = JSON.parse(matchedRaw) as T;
-          } catch {
-            matchedBody = matchedRaw as unknown as T;
-          }
-          const h = new Headers(init?.headers || (typeof input !== 'string' && !(input instanceof URL) ? input.headers : undefined));
-          reqHeaders = Object.fromEntries(h.entries());
+    win.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const rawUrl = typeof input === 'string' || input instanceof URL ? String(input) : input.url;
+      const resolvedUrl = new URL(rawUrl, win.location.origin);
+      const reqMethod = (
+        init?.method || (typeof input !== 'string' && !(input instanceof URL) ? input.method : 'GET')
+      ).toUpperCase();
+      const res = await origFetch(input, init);
+      if (resolvedUrl.pathname === expectedPath && reqMethod === method) {
+        matchedStatus = res.status;
+        const clone = res.clone();
+        matchedRaw = await clone.text();
+        try {
+          matchedBody = JSON.parse(matchedRaw) as T;
+        } catch {
+          matchedBody = matchedRaw as unknown as T;
         }
-        return res;
-      };
-    });
+        const h = new Headers(
+          init?.headers || (typeof input !== 'string' && !(input instanceof URL) ? input.headers : undefined)
+        );
+        reqHeaders = Object.fromEntries(h.entries());
+        sawResponse = true;
+      }
+      return res;
+    };
   });
 
   action();
 
-  return cy.wrap(null, { log: false }).then(() => {
-    expect(sawResponse, `Expected fetch response for ${method} ${expectedPath}`).to.be.true;
-    expect(matchedStatus, `${method} ${path}: ${matchedRaw}`).to.equal(status);
-    expect(reqHeaders['x-requested-with']).to.equal('donnih-web');
-    expect(reqHeaders['content-type'] || '').to.include('application/json');
-    expect(reqHeaders['authorization']).to.be.undefined;
-    return matchedBody as T;
-  }) as unknown as Cypress.Chainable<T>;
+  return cy
+    .wrap(null, { log: false })
+    .should(() => {
+      expect(sawResponse, `Expected fetch response for ${method} ${expectedPath}`).to.be.true;
+    })
+    .then(() => {
+      expect(matchedStatus, `${method} ${path}: ${matchedRaw}`).to.equal(status);
+      expect(reqHeaders['x-requested-with']).to.equal('donnih-web');
+      expect(reqHeaders['content-type'] || '').to.include('application/json');
+      expect(reqHeaders['authorization']).to.be.undefined;
+      return matchedBody as T;
+    }) as unknown as Cypress.Chainable<T>;
 }
 
 export function login(email: string, password: string, admin = false) {
@@ -102,13 +108,20 @@ export function noOverflow() {
   });
 }
 
-export function loadedImage(alt: string) {
-  cy.get(`img[alt="${alt}"]`, { timeout: 10000 })
+export function loadedImage(altOrMenuName: string) {
+  const slug = altOrMenuName
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+
+  cy.get(`img[alt="${altOrMenuName}"], img[src*="${slug}"]`, { timeout: 10000 })
+    .first()
     .should('be.visible')
     .and(($img) => {
       const img = $img[0] as HTMLImageElement;
-      expect(img.complete, `Image "${alt}" should finish loading`).to.be.true;
-      expect(img.naturalWidth, `Image "${alt}" naturalWidth`).to.be.greaterThan(0);
+      expect(img.complete, `Image "${altOrMenuName}" should finish loading`).to.be.true;
+      expect(img.naturalWidth, `Image "${altOrMenuName}" naturalWidth`).to.be.greaterThan(0);
     });
 }
 
