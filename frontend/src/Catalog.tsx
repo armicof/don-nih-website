@@ -39,32 +39,225 @@ export function Catalog({ favoritesOnly = false }: { favoritesOnly?: boolean }) 
   </>;
 }
 
+
 function MenuDetail({ menu, onClose }: { menu: Menu; onClose: () => void }) {
   const store = useStore();
   const query = useQuery<Topping[]>('/toppings');
-  const [size, setSize] = useState(11);
-  const [temperature, setTemperature] = useState(10);
+
+  const [size, setSize] = useState<number | null>(null);
+  const [temperature, setTemperature] = useState<number | null>(null);
   const [extras, setExtras] = useState<number[]>([]);
+
   const { busy, error, run } = useAction();
+
   const toppings = query.data?.filter(topping => topping.active) ?? [];
-  const selectedIds = [size, temperature, ...extras];
-  const price = menu.price + toppings.filter(topping => selectedIds.includes(topping.id)).reduce((sum, topping) => sum + topping.price, 0);
-  const valid = toppings.some(topping => topping.id === size && topping.kind === 'size') && toppings.some(topping => topping.id === temperature && topping.kind === 'temperature');
+
+  // Pilih default berdasarkan topping aktif dari API.
+  // Pilihan pengguna yang masih valid tidak akan ditimpa.
+  useEffect(() => {
+    if (!query.data) return;
+
+    const activeToppings = query.data.filter(topping => topping.active);
+
+    setSize(current =>
+      current !== null &&
+      activeToppings.some(topping =>
+        topping.id === current && topping.kind === 'size'
+      )
+        ? current
+        : activeToppings.find(topping => topping.kind === 'size')?.id ?? null
+    );
+
+    setTemperature(current =>
+      current !== null &&
+      activeToppings.some(topping =>
+        topping.id === current && topping.kind === 'temperature'
+      )
+        ? current
+        : activeToppings.find(topping => topping.kind === 'temperature')?.id ?? null
+    );
+  }, [query.data]);
+
+  const selectedIds = [
+    ...(size !== null ? [size] : []),
+    ...(temperature !== null ? [temperature] : []),
+    ...extras
+  ];
+
+  const price =
+    menu.price +
+    toppings
+      .filter(topping => selectedIds.includes(topping.id))
+      .reduce((sum, topping) => sum + topping.price, 0);
+
+  const valid =
+    size !== null &&
+    temperature !== null &&
+    toppings.some(topping => topping.id === size && topping.kind === 'size') &&
+    toppings.some(topping => topping.id === temperature && topping.kind === 'temperature');
+
   const add = () => {
-    if (!store.user) { onClose(); navigate('/login'); return; }
+    if (!store.user) {
+      onClose();
+      navigate('/login');
+      return;
+    }
+
     void run(async () => {
-      const cart = await api<Cart>('/cart', 'POST', { menu_id: menu.id, topping_ids: selectedIds, quantity: 1 });
+      const cart = await api<Cart>('/cart', 'POST', {
+        menu_id: menu.id,
+        topping_ids: selectedIds,
+        quantity: 1
+      });
+
       store.acceptCart(cart);
       store.notify(`${menu.name} ditambahkan ke keranjang.`);
       onClose();
     });
   };
-  return <Modal title="Racik pilihanmu" onClose={onClose} busy={busy} wide><div className="detail-layout"><div className="detail-visual"><ProductImage src={menu.img} name={menu.name} /><span className="detail-category">{categoryLabels[menu.category]} · DONNIH</span></div><div className="detail-content"><span className="eyebrow">A CUP OF HAPPINESS</span><h2>{menu.name}</h2><p>{menu.description}</p><strong className="detail-price">{money(menu.price)} <small>harga dasar</small></strong>
-    <ErrorBox message={query.error} retry={query.reload} />{query.loading ? <Loading label="Memuat pilihan rasa…" /> : <fieldset disabled={busy} className="customization">
-      {(['size', 'temperature'] as const).map(kind => <fieldset key={kind}><legend>{kind === 'size' ? 'Ukuran' : 'Suhu'} <span>Wajib pilih satu</span></legend><div className="option-grid">{toppings.filter(topping => topping.kind === kind).map(topping => { const checked = (kind === 'size' ? size : temperature) === topping.id; return <label className={`option ${checked ? 'chosen' : ''}`} key={topping.id}><input type="radio" name={kind} value={topping.id} checked={checked} onChange={() => kind === 'size' ? setSize(topping.id) : setTemperature(topping.id)} /><span>{topping.name}<small>{topping.price ? `+ ${money(topping.price)}` : 'Tanpa biaya tambahan'}</small></span>{checked && <Check size={17} />}</label>; })}</div></fieldset>)}
-      <fieldset><legend>Extra toppings <span>Opsional</span></legend><div className="topping-list">{toppings.filter(topping => topping.kind === 'extra').map(topping => <label className="topping-option" key={topping.id}><input type="checkbox" checked={extras.includes(topping.id)} onChange={event => setExtras(previous => event.target.checked ? [...previous, topping.id] : previous.filter(id => id !== topping.id))} /><span>{topping.name}</span><strong>+ {money(topping.price)}</strong></label>)}{!toppings.some(topping => topping.kind === 'extra') && <p className="muted">Tidak ada tambahan tersedia.</p>}</div></fieldset>
-    </fieldset>}
-    {!query.loading && !query.error && !valid && <ErrorBox message="Pilihan ukuran atau suhu belum tersedia. Silakan hubungi kasir." />}
-    <ErrorBox message={error} /><div className="detail-total"><div><small>Total per item</small><strong>{money(price)}</strong></div><button className="button" disabled={busy || query.loading || !!query.error || !valid || store.cartLoading} onClick={add}><ShoppingBag size={18} />{busy ? 'Menambahkan…' : store.user ? 'Tambah ke keranjang' : 'Masuk untuk memesan'}</button></div>
-  </div></div></Modal>;
+
+  return (
+    <Modal title="Racik pilihanmu" onClose={onClose} busy={busy} wide>
+      <div className="detail-layout">
+        <div className="detail-visual">
+          <ProductImage src={menu.img} name={menu.name} />
+          <span className="detail-category">
+            {categoryLabels[menu.category]} · DONNIH
+          </span>
+        </div>
+
+        <div className="detail-content">
+          <span className="eyebrow">A CUP OF HAPPINESS</span>
+          <h2>{menu.name}</h2>
+          <p>{menu.description}</p>
+
+          <strong className="detail-price">
+            {money(menu.price)} <small>harga dasar</small>
+          </strong>
+
+          <ErrorBox message={query.error} retry={query.reload} />
+
+          {query.loading ? (
+            <Loading label="Memuat pilihan rasa…" />
+          ) : (
+            <fieldset disabled={busy} className="customization">
+              {(['size', 'temperature'] as const).map(kind => (
+                <fieldset key={kind}>
+                  <legend>
+                    {kind === 'size' ? 'Ukuran' : 'Suhu'}
+                    {' '}
+                    <span>Wajib pilih satu</span>
+                  </legend>
+
+                  <div className="option-grid">
+                    {toppings
+                      .filter(topping => topping.kind === kind)
+                      .map(topping => {
+                        const checked =
+                          (kind === 'size' ? size : temperature) === topping.id;
+
+                        return (
+                          <label
+                            className={`option ${checked ? 'chosen' : ''}`}
+                            key={topping.id}
+                          >
+                            <input
+                              type="radio"
+                              name={kind}
+                              value={topping.id}
+                              checked={checked}
+                              onChange={() =>
+                                kind === 'size'
+                                  ? setSize(topping.id)
+                                  : setTemperature(topping.id)
+                              }
+                            />
+
+                            <span>
+                              {topping.name}
+                              <small>
+                                {topping.price
+                                  ? `+ ${money(topping.price)}`
+                                  : 'Tanpa biaya tambahan'}
+                              </small>
+                            </span>
+
+                            {checked && <Check size={17} />}
+                          </label>
+                        );
+                      })}
+                  </div>
+                </fieldset>
+              ))}
+
+              <fieldset>
+                <legend>
+                  Extra toppings <span>Opsional</span>
+                </legend>
+
+                <div className="topping-list">
+                  {toppings
+                    .filter(topping => topping.kind === 'extra')
+                    .map(topping => (
+                      <label className="topping-option" key={topping.id}>
+                        <input
+                          type="checkbox"
+                          checked={extras.includes(topping.id)}
+                          onChange={event =>
+                            setExtras(previous =>
+                              event.target.checked
+                                ? [...previous, topping.id]
+                                : previous.filter(id => id !== topping.id)
+                            )
+                          }
+                        />
+
+                        <span>{topping.name}</span>
+                        <strong>+ {money(topping.price)}</strong>
+                      </label>
+                    ))}
+
+                  {!toppings.some(topping => topping.kind === 'extra') && (
+                    <p className="muted">Tidak ada tambahan tersedia.</p>
+                  )}
+                </div>
+              </fieldset>
+            </fieldset>
+          )}
+
+          {!query.loading && !query.error && !valid && (
+            <ErrorBox message="Pilihan ukuran atau suhu belum tersedia. Silakan hubungi kasir." />
+          )}
+
+          <ErrorBox message={error} />
+
+          <div className="detail-total">
+            <div>
+              <small>Total per item</small>
+              <strong>{money(price)}</strong>
+            </div>
+
+            <button
+              className="button"
+              disabled={
+                busy ||
+                query.loading ||
+                !!query.error ||
+                !valid ||
+                store.cartLoading
+              }
+              onClick={add}
+            >
+              <ShoppingBag size={18} />
+              {busy
+                ? 'Menambahkan…'
+                : store.user
+                  ? 'Tambah ke keranjang'
+                  : 'Masuk untuk memesan'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
 }
