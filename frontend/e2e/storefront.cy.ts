@@ -287,9 +287,27 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
     // 4. Admin login check
 
     const readCypressEnv = (key: string): string => {
-  const envFn = (Cypress as unknown as { env?: (name: string) => unknown }).env;
-  return String((typeof envFn === 'function' ? envFn(key) : '') || '');
+  const cfgEnv = Cypress.config('env') as Record<string, unknown> | undefined;
+  const fromConfig = cfgEnv?.[key];
+  if (fromConfig !== undefined && fromConfig !== null && String(fromConfig) !== '') {
+    return String(fromConfig);
+  }
+
+  try {
+    const envFn = (Cypress as unknown as { env?: (name: string) => unknown }).env;
+    if (typeof envFn === 'function') {
+      const val = envFn(key);
+      if (val !== undefined && val !== null) {
+        return String(val);
+      }
+    }
+  } catch {
+    // Fallback if Cypress.env throws in this runner build
+  }
+
+  return '';
 };
+
     const adminEmail = readCypressEnv('E2E_ADMIN_EMAIL');
     const adminPassword = readCypressEnv('E2E_ADMIN_PASSWORD');
     if (adminEmail && adminPassword) {

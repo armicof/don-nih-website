@@ -103,11 +103,12 @@ export function noOverflow() {
 }
 
 export function loadedImage(alt: string) {
-  cy.get(`img[alt="${alt}"]`)
+  cy.get(`img[alt="${alt}"]`, { timeout: 10000 })
     .should('be.visible')
     .and(($img) => {
       const img = $img[0] as HTMLImageElement;
-      expect(img.naturalWidth).to.be.greaterThan(0);
+      expect(img.complete, `Image "${alt}" should finish loading`).to.be.true;
+      expect(img.naturalWidth, `Image "${alt}" naturalWidth`).to.be.greaterThan(0);
     });
 }
 
