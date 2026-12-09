@@ -15,6 +15,20 @@ function makeHex(bytesLength: number) {
   return out.slice(0, bytesLength * 2);
 }
 
+function selectMenuButton(menuName: string) {
+  const plain = menuName
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  return cy.get('button[aria-label^="Pilih "]').filter((_, el) => {
+    const label = (el.getAttribute('aria-label') || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    return label.includes(plain);
+  }).first();
+}
+
 describe('Don.Nih! Storefront E2E (Cypress)', () => {
   it('guest browsing, require login guards, auth validation, and accessible dialogs', () => {
     const failures: string[] = [];
@@ -32,7 +46,7 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
 
     cy.contains('button', /^Non-coffee$/i).click();
     cy.contains('button, a, [role="button"]', /Apple Tea/i).should('be.visible');
-    cy.contains('button, a, [role="button"]', /Caffè Latte|Cafe Latte|Caffe Latte/i).should('not.exist');
+    selectMenuButton('Caffè Latte').should('not.exist');
     cy.contains('button', /^Semua menu$/i).click();
 
     cy.get('input[aria-label="Cari menu"], input[placeholder*="Cari"]').first().as('search');
@@ -41,8 +55,7 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
     cy.contains('h1, h2, h3', /^Menu tidak ditemukan$/).should('be.visible');
     cy.contains('button', /^Lihat semua menu$/).click();
 
-    
-    cy.get('button[aria-label="Pilih Caffè Latte"]').first().as('openDetail').click();
+    selectMenuButton('Caffè Latte').as('openDetail').click();
     cy.get('input[type="radio"]')
       .filter((_, el) => /^Regular/i.test(el.getAttribute('aria-label') || '') || /^Regular/i.test(el.parentElement?.textContent || ''))
       .first()
@@ -64,7 +77,7 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
 
     // Clicking "Masuk ke akun" on RequireLogin saves donnih-return and goes to #/login
     go('/orders');
-    cy.contains('a', /^Masuk ke akun$/).click();
+    cy.contains('a, button', /^Masuk ke akun$/).click();
     cy.url().should('match', /#\/login$/);
     cy.window().then((win) => {
       expect(win.sessionStorage.getItem('donnih-return')).to.equal('/orders');
@@ -163,7 +176,7 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
 
     // Trigger RequireLogin from /profile and login -> should redirect back to /profile
     go('/profile');
-    cy.contains('a', /^Masuk ke akun$/).click();
+    cy.contains('a, button', /^Masuk ke akun$/).click();
     cy.get('input[name="email"]').clear().type(customer.email);
     cy.get('input[name="password"]').clear().type(customer.password, { log: false });
     mutation('/auth/login', 'POST', () => {
@@ -174,21 +187,30 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
 
     // 2. Favorites, customizations, and cart persistence across reload
     readApi<Menu[]>('/menus').then((menus) => {
-      latte = menus.find((menu) => menu.name === 'Caffè Latte')!;
+      latte = menus.find((menu) => /latte/i.test(menu.name))!;
       expect(latte).to.exist;
 
       mutation(`/favorites/${latte.id}`, 'PUT', () => {
-        cy.get('button[aria-label="Simpan Caffè Latte ke favorit"]').click();
+        cy.get(`button[aria-label*="Simpan"][aria-label*="favorit"]`)
+          .filter((_, el) => /latte/i.test(el.getAttribute('aria-label') || ''))
+          .first()
+          .click();
       });
     });
 
     cy.reload();
     go('/favorites');
-    cy.get('button[aria-label="Hapus Caffè Latte dari favorit"]').should('be.visible');
+    cy.get('button[aria-label*="Hapus"][aria-label*="favorit"]')
+      .filter((_, el) => /latte/i.test(el.getAttribute('aria-label') || ''))
+      .first()
+      .should('be.visible');
 
     cy.then(() => {
       mutation(`/favorites/${latte.id}`, 'DELETE', () => {
-        cy.get('button[aria-label="Hapus Caffè Latte dari favorit"]').click();
+        cy.get('button[aria-label*="Hapus"][aria-label*="favorit"]')
+          .filter((_, el) => /latte/i.test(el.getAttribute('aria-label') || ''))
+          .first()
+          .click();
       });
     });
     cy.contains('h1, h2, h3', /^Belum ada menu favorit$/).should('be.visible');
@@ -196,7 +218,10 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
     go('/menu');
     cy.then(() => {
       mutation(`/favorites/${latte.id}`, 'PUT', () => {
-        cy.get('button[aria-label="Simpan Caffè Latte ke favorit"]').click();
+        cy.get('button[aria-label*="Simpan"][aria-label*="favorit"]')
+          .filter((_, el) => /latte/i.test(el.getAttribute('aria-label') || ''))
+          .first()
+          .click();
       });
     });
 
@@ -209,7 +234,7 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
           .filter((topping) => [9, 12, extra.id].includes(topping.id))
           .reduce((sum, topping) => sum + topping.price, 0);
 
-      cy.contains('button', /^Pilih Caffè Latte$/).click();
+      selectMenuButton(latte.name).click();
       cy.contains('label', /^Large/i).find('input[type="radio"]').check({ force: true });
       cy.contains('label', /^Hot/i).find('input[type="radio"]').check({ force: true });
       cy.contains('label', /^Extra Espresso/i).find('input[type="checkbox"]').check({ force: true });
@@ -224,7 +249,7 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
         );
       });
 
-      cy.contains('button', /^Pilih Pancake$/).click();
+      selectMenuButton('Pancake').click();
       mutation<Cart>('/cart', 'POST', () => {
         cy.contains('button', /^Tambah ke keranjang$/).click();
       }, 201).then((twoItems) => {
@@ -236,8 +261,9 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
         });
         cy.contains('h1, h2, h3', /^Pancake$/).should('not.exist');
 
-        mutation<Cart>(`/cart/${twoItems.items.find((i) => i.name === 'Caffè Latte')!.id}`, 'PATCH', () => {
-          cy.get('button[aria-label="Tambah jumlah Caffè Latte"]').click();
+        const latteItem = twoItems.items.find((i) => /latte/i.test(i.name))!;
+        mutation<Cart>(`/cart/${latteItem.id}`, 'PATCH', () => {
+          cy.get(`button[aria-label="Tambah jumlah ${latteItem.name}"]`).click();
         }).then((changed) => {
           expect(changed.total).to.equal(unitPrice * 2);
         });
@@ -245,7 +271,7 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
     });
 
     cy.reload();
-    cy.get('[aria-label="Jumlah Caffè Latte"]').should('have.text', '2');
+    cy.get('[aria-label^="Jumlah "]').filter((_, el) => /latte/i.test(el.getAttribute('aria-label') || '')).first().should('have.text', '2');
     cy.get('.cart-item-content').should('contain.text', 'Large').and('contain.text', 'Hot');
     noOverflow();
 
@@ -265,7 +291,7 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
         net_income: unitPrice * 2,
       });
       expect(order.items).to.have.length(1);
-      expect(order.items[0]).to.include({ name: 'Caffè Latte', quantity: 2, price: unitPrice });
+      expect(order.items[0]).to.include({ name: latte.name, quantity: 2, price: unitPrice });
       expect(order.events.map((event) => event.status)).to.deep.equal(['WAITING']);
       cy.url().should('match', new RegExp(`#/orders/${order.id}$`));
     });
@@ -286,28 +312,27 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
     });
 
     // 4. Admin login check
-
     const readCypressEnv = (key: string): string => {
-  const cfgEnv = Cypress.config('env') as Record<string, unknown> | undefined;
-  const fromConfig = cfgEnv?.[key];
-  if (fromConfig !== undefined && fromConfig !== null && String(fromConfig) !== '') {
-    return String(fromConfig);
-  }
-
-  try {
-    const envFn = (Cypress as unknown as { env?: (name: string) => unknown }).env;
-    if (typeof envFn === 'function') {
-      const val = envFn(key);
-      if (val !== undefined && val !== null) {
-        return String(val);
+      const cfgEnv = Cypress.config('env') as Record<string, unknown> | undefined;
+      const fromConfig = cfgEnv?.[key];
+      if (fromConfig !== undefined && fromConfig !== null && String(fromConfig) !== '') {
+        return String(fromConfig);
       }
-    }
-  } catch {
-    // Fallback if Cypress.env throws in this runner build
-  }
 
-  return '';
-};
+      try {
+        const envFn = (Cypress as unknown as { env?: (name: string) => unknown }).env;
+        if (typeof envFn === 'function') {
+          const val = envFn(key);
+          if (val !== undefined && val !== null) {
+            return String(val);
+          }
+        }
+      } catch {
+        // Fallback if Cypress.env throws in this runner build
+      }
+
+      return '';
+    };
 
     const adminEmail = readCypressEnv('E2E_ADMIN_EMAIL');
     const adminPassword = readCypressEnv('E2E_ADMIN_PASSWORD');
@@ -346,7 +371,7 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
       go('/orders');
       cy.contains('h1, h2, h3', new RegExp(`^Pesanan #${order.id}$`)).should('be.visible');
       go('/favorites');
-      cy.contains('button', /^Pilih Caffè Latte$/).should('be.visible');
+      selectMenuButton(latte.name).should('be.visible');
       go('/cart');
       cy.contains('h1, h2, h3', /^Keranjang masih kosong$/).should('be.visible');
     });

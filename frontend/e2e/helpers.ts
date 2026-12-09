@@ -143,7 +143,9 @@ export function observeBrowser(failures: string[]) {
     win.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       const rawUrl = typeof input === 'string' || input instanceof URL ? String(input) : input.url;
       const resolvedUrl = new URL(rawUrl, win.location.origin);
-      const method = (init?.method || (typeof input !== 'string' && !(input instanceof URL) ? input.method : 'GET')).toUpperCase();
+      const method = (
+        init?.method || (typeof input !== 'string' && !(input instanceof URL) ? input.method : 'GET')
+      ).toUpperCase();
       const res = await origFetch(input, init);
       if (resolvedUrl.pathname.startsWith('/api/') && res.status >= 400) {
         failures.push(`${method} ${resolvedUrl.toString()} returned ${res.status}`);
