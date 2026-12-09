@@ -3,7 +3,6 @@ import os
 import socket
 import sys
 from urllib.parse import urlparse
-from pymongo import MongoClient
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
@@ -12,26 +11,13 @@ if str(ROOT_DIR) not in sys.path:
 from backend.server import create_server
 
 
-def resolve_database_arg():
+def resolve_database_arg() -> str | None:
     uri = (
         os.environ.get("MONGODB_URI")
         or os.environ.get("MONGODB_SMOKETEST_URI")
         or ""
     ).strip()
-    db_name = os.environ.get("MONGODB_DB_NAME", "").strip()
-
-    if not db_name and uri:
-        parsed = urlparse(uri)
-        db_name = parsed.path.lstrip("/")
-
-    if not db_name:
-        db_name = "donnih_ci_e2e"
-
-    if uri:
-        client = MongoClient(uri)
-        return client[db_name]
-
-    return db_name
+    return uri or None
 
 
 def pick_free_port(host: str = "127.0.0.1") -> int:
@@ -48,7 +34,6 @@ def main() -> None:
     database = resolve_database_arg()
     server = create_server(database)
 
-    # Jika objek server punya atribut/method port atau server_address, pastikan selaras
     if hasattr(server, "server_address") and isinstance(server.server_address, tuple):
         actual_port = server.server_address[1] or port
     else:
