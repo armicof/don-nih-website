@@ -1,8 +1,13 @@
 import os
+import sys
+from pathlib import Path
 from urllib.parse import urlparse
 from pymongo import MongoClient
 
-# Sesuaikan import ini dengan lokasi definisi create_server di proyekmu
+# Running a script by path sets sys.path[0] to frontend/e2e, not the repo root.
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
 from backend.server import create_server
 
 
