@@ -537,14 +537,7 @@ class Application:
             if not existing_order:
                 raise
 
-            expected_details = len(order_details)
-            if expected_details > 0:
-                for _ in range(100):
-                    if db['order_details'].count_documents({'order_id': existing_order['id']}) >= expected_details:
-                        break
-                    time.sleep(0.02)
-
-            return Response(self.order(db, existing_order['id']), 200)
+            return Response(self._wait_for_checkout(db, existing_order['id']), 200)
 
         order_data = self.order(db, oid)
         if order_details and not order_data.get('items'):
