@@ -30,10 +30,10 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
     loadedImage('Caffè Latte');
     noOverflow();
 
-    cy.contains('button', /^Non-coffee$/).click();
-    cy.contains('button', /^Pilih Apple Tea$/).should('be.visible');
-    cy.contains('button', /^Pilih Caffè Latte$/).should('not.exist');
-    cy.contains('button', /^Semua menu$/).click();
+    cy.contains('button', /^Non-coffee$/i).click();
+    cy.contains('button, a, [role="button"]', /Apple Tea/i).should('be.visible');
+    cy.contains('button, a, [role="button"]', /Caffè Latte|Cafe Latte|Caffe Latte/i).should('not.exist');
+    cy.contains('button', /^Semua menu$/i).click();
 
     cy.get('input[aria-label="Cari menu"], input[placeholder*="Cari"]').first().as('search');
     cy.get('@search').should('have.attr', 'maxlength', '100');
