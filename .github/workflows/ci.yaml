@@ -234,6 +234,7 @@ jobs:
       (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
       (needs.sonar-analysis.result == 'success' || needs.sonar-analysis.result == 'skipped') &&
       (needs.detect-changes.outputs.frontend_changed == 'true' ||
+       needs.detect-changes.outputs.backend_changed == 'true' ||
        needs.detect-changes.outputs.workflow_changed == 'true')
     runs-on: ubuntu-latest
 
