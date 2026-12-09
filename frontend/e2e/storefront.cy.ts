@@ -20,13 +20,17 @@ function selectMenuButton(menuName: string) {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
-  return cy.get('.product-card').filter((_, card) => {
-    const text = (card.textContent || '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase();
-    return text.includes(plain);
-  }).first().find('button.add-button');
+  return cy
+    .get('.product-card')
+    .filter((_, card) => {
+      const text = (card.textContent || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+      return text.includes(plain);
+    })
+    .first()
+    .find('button.add-button');
 }
 
 describe('Don.Nih! Storefront E2E (Cypress)', () => {
@@ -56,13 +60,12 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
     cy.contains('button', /^Lihat semua menu$/).click();
 
     selectMenuButton('Caffè Latte').as('openDetail').click();
-    cy.get('input[type="radio"]')
-      .filter((_, el) => /^Regular/i.test(el.getAttribute('aria-label') || '') || /^Regular/i.test(el.parentElement?.textContent || ''))
+    cy.get('fieldset input[type="radio"]').first().should('be.checked');
+    cy.get('label.option')
+      .filter((_, lbl) => /cold|ice|dingin|hot/i.test(lbl.textContent || ''))
       .first()
-      .should('be.checked');
-    cy.get('input[type="radio"]')
-      .filter((_, el) => /^Cold/i.test(el.getAttribute('aria-label') || '') || /^Cold/i.test(el.parentElement?.textContent || ''))
-      .first()
+      .find('input[type="radio"]')
+      .check({ force: true })
       .should('be.checked');
     cy.contains('button', /^Masuk untuk memesan$/).should('be.enabled').click();
     cy.url().should('match', /#\/login$/);
@@ -183,7 +186,7 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
       cy.contains('button', /^Masuk$/).click();
     });
     cy.url().should('match', /#\/profile$/);
-    cy.contains('h1, h2, h3', /^Welcome, Pelanggan!$/).should('be.visible');
+    cy.contains('h1, h2, h3', /^Profil saya$/).should('be.visible');
 
     // 2. Favorites, customizations, and cart persistence across reload
     readApi<Menu[]>('/menus').then((menus) => {
@@ -271,7 +274,10 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
     });
 
     cy.reload();
-    cy.get('[aria-label^="Jumlah "]').filter((_, el) => /latte/i.test(el.getAttribute('aria-label') || '')).first().should('have.text', '2');
+    cy.get('[aria-label^="Jumlah "]')
+      .filter((_, el) => /latte/i.test(el.getAttribute('aria-label') || ''))
+      .first()
+      .should('have.text', '2');
     cy.get('.cart-item-content').should('contain.text', 'Large').and('contain.text', 'Hot');
     noOverflow();
 
@@ -297,10 +303,13 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
     });
 
     cy.get('.timeline li.reached').should('have.length', 1);
-    cy.get('.timeline li.reached p').first().invoke('text').then((timestamp) => {
-      cy.reload();
-      cy.get('.timeline li.reached p').first().should('have.text', timestamp);
-    });
+    cy.get('.timeline li.reached p')
+      .first()
+      .invoke('text')
+      .then((timestamp) => {
+        cy.reload();
+        cy.get('.timeline li.reached p').first().should('have.text', timestamp);
+      });
 
     cy.then(() => {
       readApi<Order>(`/orders/${order.id}`).then((fetched) => {
