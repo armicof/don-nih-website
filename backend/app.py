@@ -503,50 +503,43 @@ class Application:
                     'updated_at': timestamp,
                 }
             )
+            if order_details:
+                db['order_details'].insert_many(order_details)
+            db['order_events'].update_one(
+                {'order_id': oid, 'status': 'WAITING'},
+                {
+                    '$setOnInsert': {
+                        'id': _next_seq(db, 'order_events'),
+                        'order_id': oid,
+                        'status': 'WAITING',
+                        'actor_id': user['id'],
+                        'created_at': timestamp,
+                    }
+                },
+                upsert=True,
+            )
+            db['carts'].delete_many({'user_id': user['id']})
         except DuplicateKeyError:
             existing_order = None
-            for _ in range(50):
-                existing_order = db['orders'].find_one({'user_id': user['id'], 'idempotency_key': key}, {'id': 1})
+            for _ in range(100):
+                existing_order = db['orders'].find_one(
+                    {'user_id': user['id'], 'idempotency_key': key},
+                    {'id': 1},
+                )
                 if existing_order:
                     break
                 time.sleep(0.02)
-            if existing_order:
-                db['order_events'].update_one(
-                    {'order_id': existing_order['id'], 'status': 'WAITING'},
-                    {
-                        '$setOnInsert': {
-                            'id': _next_seq(db, 'order_events'),
-                            'order_id': existing_order['id'],
-                            'status': 'WAITING',
-                            'actor_id': user['id'],
-                            'created_at': timestamp,
-                        }
-                    },
-                    upsert=True,
-                )
-                for _ in range(50):
-                    if db['order_details'].count_documents({'order_id': existing_order['id']}) > 0:
+            if not existing_order:
+                raise
+
+            expected_details = len(order_details)
+            if expected_details > 0:
+                for _ in range(100):
+                    if db['order_details'].count_documents({'order_id': existing_order['id']}) >= expected_details:
                         break
                     time.sleep(0.02)
-                return Response(self.order(db, existing_order['id']), 200)
-            raise
 
-        db['order_events'].update_one(
-            {'order_id': oid, 'status': 'WAITING'},
-            {
-                '$setOnInsert': {
-                    'id': _next_seq(db, 'order_events'),
-                    'order_id': oid,
-                    'status': 'WAITING',
-                    'actor_id': user['id'],
-                    'created_at': timestamp,
-                }
-            },
-            upsert=True,
-        )
-        if order_details:
-            db['order_details'].insert_many(order_details)
-        db['carts'].delete_many({'user_id': user['id']})
+            return Response(self.order(db, existing_order['id']), 200)
 
         order_data = self.order(db, oid)
         if order_details and not order_data.get('items'):
