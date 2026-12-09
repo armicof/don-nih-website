@@ -227,7 +227,7 @@ jobs:
             -Dsonar.coverage.exclusions=frontend/**
 
   frontend-build:
-    needs: [detect-changes, frontend-lint, backend-test, sonar-analysis]
+    needs: [detect-changes, sonar-analysis]
     if: |
       always() &&
       (needs.frontend-lint.result == 'success' || needs.frontend-lint.result == 'skipped') &&
