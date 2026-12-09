@@ -520,6 +520,10 @@ class Application:
                 upsert=True,
             )
             db['carts'].delete_many({'user_id': user['id']})
+            db['orders'].update_one(
+                {'id': oid, 'user_id': user['id'], 'idempotency_key': key},
+                {'$set': {'checkout_complete': True}},
+            )
         except DuplicateKeyError:
             existing_order = None
             for _ in range(100):
