@@ -20,13 +20,13 @@ function selectMenuButton(menuName: string) {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
-  return cy.get('button[aria-label^="Pilih "]').filter((_, el) => {
-    const label = (el.getAttribute('aria-label') || '')
+  return cy.get('.product-card').filter((_, card) => {
+    const text = (card.textContent || '')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase();
-    return label.includes(plain);
-  }).first();
+    return text.includes(plain);
+  }).first().find('button.add-button');
 }
 
 describe('Don.Nih! Storefront E2E (Cypress)', () => {
@@ -46,7 +46,7 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
 
     cy.contains('button', /^Non-coffee$/i).click();
     cy.contains('button, a, [role="button"]', /Apple Tea/i).should('be.visible');
-    selectMenuButton('Caffè Latte').should('not.exist');
+    cy.get('.product-card').filter((_, card) => /latte/i.test(card.textContent || '')).should('have.length', 0);
     cy.contains('button', /^Semua menu$/i).click();
 
     cy.get('input[aria-label="Cari menu"], input[placeholder*="Cari"]').first().as('search');
@@ -75,9 +75,9 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
       noOverflow();
     }
 
-    // Clicking "Masuk ke akun" on RequireLogin saves donnih-return and goes to #/login
+    // Clicking login CTA on RequireLogin saves donnih-return and goes to #/login
     go('/orders');
-    cy.contains('a, button', /^Masuk ke akun$/).click();
+    cy.contains('a, button', /masuk/i).first().click();
     cy.url().should('match', /#\/login$/);
     cy.window().then((win) => {
       expect(win.sessionStorage.getItem('donnih-return')).to.equal('/orders');
@@ -176,7 +176,7 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
 
     // Trigger RequireLogin from /profile and login -> should redirect back to /profile
     go('/profile');
-    cy.contains('a, button', /^Masuk ke akun$/).click();
+    cy.contains('a, button', /masuk/i).first().click();
     cy.get('input[name="email"]').clear().type(customer.email);
     cy.get('input[name="password"]').clear().type(customer.password, { log: false });
     mutation('/auth/login', 'POST', () => {
