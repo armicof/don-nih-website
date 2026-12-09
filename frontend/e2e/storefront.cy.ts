@@ -39,7 +39,7 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
     cy.get('@search').should('have.attr', 'maxlength', '100');
     cy.get('@search').clear().type('no-matching-menu-e2e');
     cy.contains('h1, h2, h3', /^Menu tidak ditemukan$/).should('be.visible');
-    cy.contains('button', /^Hapus pencarian$/).click();
+    cy.contains('button', /^Lihat semua menu$/).click();
 
     cy.contains('button', /^Pilih Caffè Latte$/).as('openDetail').click();
     cy.get('input[type="radio"]')
