@@ -41,7 +41,8 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
     cy.contains('h1, h2, h3', /^Menu tidak ditemukan$/).should('be.visible');
     cy.contains('button', /^Lihat semua menu$/).click();
 
-    cy.contains('button', /^Pilih Caffè Latte$/).as('openDetail').click();
+    
+    cy.get('button[aria-label="Pilih Caffè Latte"]').first().as('openDetail').click();
     cy.get('input[type="radio"]')
       .filter((_, el) => /^Regular/i.test(el.getAttribute('aria-label') || '') || /^Regular/i.test(el.parentElement?.textContent || ''))
       .first()

@@ -82,9 +82,9 @@ export function login(email: string, password: string, admin = false) {
 
 export function logout() {
   go('/profile');
-  cy.contains('button', /^Keluar$/).click();
+  cy.contains('button', /keluar/i).click();
   mutation('/auth/logout', 'POST', () => {
-    cy.get('dialog').contains('button', /^Keluar$/).click();
+    cy.get('dialog').contains('button', /keluar/i).click();
   });
   cy.url().should('match', /#\/menu$/);
 }
