@@ -16,11 +16,16 @@ from backend.db import DEFAULT_DB_NAME, load_env
 from backend.server import create_server
 
 
+
 def pick_free_port(host: str = "127.0.0.1") -> int:
     """Return an available local TCP port."""
-    with socket.socket(socket.AF_INET, SOCK_STREAM) as sock:
+    with socket.socket(
+        socket.AF_INET,
+        socket.SOCK_STREAM
+    ) as sock:
         sock.bind((host, 0))
-        return int(sock.getsockname()[1])
+        return sock.getsockname()[1]
+
 
 
 def main() -> None:
