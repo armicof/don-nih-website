@@ -284,6 +284,7 @@ jobs:
 
     env:
       MONGODB_URI: mongodb://localhost:27017/donnih_ci_e2e
+      MONGODB_DB_NAME: donnih_ci_e2e
 
     steps:
       - uses: actions/checkout@v4
@@ -306,9 +307,14 @@ jobs:
           cache: 'npm'
           cache-dependency-path: './frontend/package-lock.json'
 
+      - name: Install Cypress system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk2.0-0 libgtk-3-0 libgbm-dev libnotify-dev libnss3 libxss1 libasound2t64 libxtst6 xauth xvfb
+
       - name: Install Frontend Dependencies
-        working-directory: frontend
-        run: npm ci
+        run: |
+          npm --prefix frontend ci
 
       - name: Run End-to-End Tests
         working-directory: frontend
