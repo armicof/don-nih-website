@@ -282,10 +282,6 @@ jobs:
           --health-timeout 5s
           --health-retries 5
 
-    env:
-      MONGODB_URI: mongodb://localhost:27017/donnih_ci_e2e
-      MONGODB_DB_NAME: donnih_ci_e2e
-
     steps:
       - uses: actions/checkout@v4
 
