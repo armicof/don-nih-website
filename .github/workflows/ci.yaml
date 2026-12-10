@@ -172,8 +172,7 @@ jobs:
 
     if: |
       always() &&
-      (needs.backend-lint.result == 'success' ||
-       needs.backend-lint.result == 'skipped') 
+      needs.backend-lint.result == 'success'
 
     runs-on: ubuntu-latest
 
