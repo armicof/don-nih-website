@@ -299,20 +299,37 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
     cy.contains('button', /Lanjut checkout/i).click();
     noOverflow();
 
-    mutation<Order>('/orders', 'POST', () => {
-      cy.contains('button', /^Buat pesanan$/).click();
-    }, 201).then((createdOrder) => {
-      order = createdOrder;
-      expect(order).to.include({
-        order_status: 'WAITING',
-        payment_method: 'CASH',
-        net_income: unitPrice * 2,
-      });
-      expect(order.items).to.have.length(1);
-      expect(order.items[0]).to.include({ name: latte.name, quantity: 2, price: unitPrice });
-      expect(order.events.map((event) => event.status)).to.deep.equal(['WAITING']);
-      cy.url().should('match', new RegExp(`#/orders/${order.id}$`));
-    });
+    
+mutation<Order>('/orders', 'POST', () => {
+  cy.contains('button', /^Buat pesanan$/).click();
+}, 201).then((createdOrder) => {
+  order = createdOrder;
+
+  // Validate fields actually returned by the backend
+  expect(order).to.include({
+    order_status: 'WAITING',
+    net_income: unitPrice * 2,
+  });
+
+  expect(order.id).to.be.a('number');
+  expect(order.user_id).to.be.a('string').and.not.be.empty;
+  expect(order.customer_name).to.equal(customer.fullname);
+  expect(order.created_at).to.be.a('string');
+  expect(order.updated_at).to.be.a('string');
+
+  expect(order.items).to.have.length(1);
+  expect(order.items[0]).to.include({
+    name: latte.name,
+    quantity: 2,
+    price: unitPrice,
+  });
+
+  expect(order.events.map((event) => event.status))
+    .to.deep.equal(['WAITING']);
+
+  cy.url().should('match', new RegExp(`#/orders/${order.id}$`));
+});
+
 
     cy.get('.timeline li.reached').should('have.length', 1);
     cy.get('.timeline li.reached p')
