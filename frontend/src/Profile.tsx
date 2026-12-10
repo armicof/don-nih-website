@@ -23,7 +23,7 @@ export function Profile() {
     });
   };
   return <>
-    <PageHeading eyebrow="A LITTLE MORE ABOUT YOU" title="Profil saya" description="Biar kami mengenalmu lebih baik." />
+    <PageHeading eyebrow="A LITTLE MORE ABOUT YOU" title="Profil saya" description="Biar kami mengenalmu dengan lebih baik." />
     <div className="profile-layout"><aside className="white-card profile-card"><div className="avatar large">{user.avatar_url ? <img src={user.avatar_url} alt={`Foto profil ${user.fullname}`} /> : <UserRound size={48} />}</div><h2>{user.fullname}</h2><p>@{user.username}</p><span className="role-badge"><ShieldCheck size={15} />{user.role === 'admin' ? 'Administrator' : 'Donnih member'}</span><label className={`button secondary upload-button ${upload.busy ? 'disabled' : ''}`}><Camera size={18} />{upload.busy ? 'Mengunggah…' : 'Ganti foto'}<input type="file" accept="image/png,image/jpeg,image/webp" disabled={upload.busy || save.busy} aria-label="Unggah foto profil" onChange={event => {
       const file = event.target.files?.[0];
       event.target.value = '';
