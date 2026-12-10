@@ -72,10 +72,11 @@ export function mutation<T = unknown>(
 
 export function login(email: string, password: string, admin = false) {
   go('/login');
-  cy.contains('label', /^Email$/i).parent().find('input').clear().type(email);
-  cy.contains('label', /^Password$/i).parent().find('input').clear().type(password, { log: false });
+  cy.url().should('match', /#\/login$/);
+  cy.get('input[name="email"]:visible').should('have.length', 1).clear().type(email);
+  cy.get('input[name="password"]:visible').should('have.length', 1).clear().type(password, { log: false });
   mutation('/auth/login', 'POST', () => {
-    cy.contains('button', /^Masuk$/).click();
+    cy.contains('button:visible', /^Masuk$/).click();
   });
   cy.url().should('match', admin ? /#\/admin\/orders$/ : /#\/menu$/);
 }
