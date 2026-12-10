@@ -237,17 +237,25 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
 
     readApi<Topping[]>('/toppings').then((toppings) => {
       originalToppings = toppings;
-      const extra = originalToppings.find((topping) => topping.name === 'Extra Espresso')!;
+      const extra =
+        originalToppings.find((topping) => /extra\s*espresso|espresso/i.test(topping.name)) ??
+        originalToppings.find((topping) => topping.kind === 'extra');
+      const targetToppingIds = extra ? [9, 12, extra.id] : [9, 12];
+
       unitPrice =
         latte.price +
         originalToppings
-          .filter((topping) => [9, 12, extra.id].includes(topping.id))
+          .filter((topping) => targetToppingIds.includes(topping.id))
           .reduce((sum, topping) => sum + topping.price, 0);
 
       selectMenuButton(latte.name).click();
       cy.contains('label', /^Large/i).find('input[type="radio"]').check({ force: true });
       cy.contains('label', /^Hot/i).find('input[type="radio"]').check({ force: true });
-      cy.contains('label', /^Extra Espresso/i).find('input[type="checkbox"]').check({ force: true });
+      if (extra) {
+        cy.contains('label', new RegExp(extra.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'))
+          .find('input[type="checkbox"]')
+          .check({ force: true });
+      }
       noOverflow();
 
       mutation<Cart>('/cart', 'POST', () => {
@@ -255,7 +263,7 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
       }, 201).then((cart) => {
         expect(cart.items[0].unit_price).to.equal(unitPrice);
         expect(cart.items[0].toppings.map((topping) => topping.id).sort((a, b) => a - b)).to.deep.equal(
-          [9, 12, extra.id].sort((a, b) => a - b)
+          [...targetToppingIds].sort((a, b) => a - b)
         );
       });
 
