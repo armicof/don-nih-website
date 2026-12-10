@@ -250,9 +250,9 @@ jobs:
 
           python -c "import json; assert len(json.load(open('menus.json'))) == 7"
 
-  # ==================================================
+  # =================================================
   # 5. SONARCLOUD ANALYSIS
-  # ==================================================
+  # =================================================
 
   sonar-analysis:
     needs: [detect-changes, backend-test, frontend-test]
