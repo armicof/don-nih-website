@@ -182,21 +182,28 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
     cy.contains('a, button', /masuk/i).first().click();
     cy.get('input[name="email"]').clear().type(customer.email);
     cy.get('input[name="password"]').clear().type(customer.password, { log: false });
+
     mutation('/auth/login', 'POST', () => {
       cy.contains('button', /^Masuk$/).click();
-    });
+    }, 200);
+
     cy.url().should('match', /#\/profile$/);
     cy.contains('h1, h2, h3', /^Profil saya$/).should('be.visible');
 
     // 2. Favorites, customizations, and cart persistence across reload
+    go('/menu');
+    cy.contains('h1, h2, h3', /^Menu pilihan$/).should('be.visible');
+
     readApi<Menu[]>('/menus').then((menus) => {
       latte = menus.find((menu) => /latte/i.test(menu.name))!;
       expect(latte).to.exist;
 
       mutation(`/favorites/${latte.id}`, 'PUT', () => {
-        cy.get(`button[aria-label*="Simpan"][aria-label*="favorit"]`)
+        cy.get('button[aria-label*="Simpan"][aria-label*="favorit"]')
           .filter((_, el) => /latte/i.test(el.getAttribute('aria-label') || ''))
           .first()
+          .should('be.visible')
+          .and('be.enabled')
           .click();
       });
     });

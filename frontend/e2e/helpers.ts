@@ -147,7 +147,9 @@ export function observeBrowser(failures: string[]) {
         init?.method || (typeof input !== 'string' && !(input instanceof URL) ? input.method : 'GET')
       ).toUpperCase();
       const res = await origFetch(input, init);
-      if (resolvedUrl.pathname.startsWith('/api/') && res.status >= 400) {
+      const isExpectedAuth401 =
+        method === 'POST' && resolvedUrl.pathname === '/api/auth/login' && res.status === 401;
+      if (resolvedUrl.pathname.startsWith('/api/') && res.status >= 400 && !isExpectedAuth401) {
         failures.push(`${method} ${resolvedUrl.toString()} returned ${res.status}`);
       }
       return res;

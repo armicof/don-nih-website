@@ -90,8 +90,12 @@ function cleanup() {
       await Promise.race([backend.finished.catch(() => {}), delay(5000)]);
       await killTree(backend);
     }
-    await dropMongoTestDatabase();
-    console.log(`[e2e] Dropped MongoDB database '${dbName}'.`);
+    if (mongoUri && dbName) {
+  await dropMongoTestDatabase();
+  console.log(`[e2e] MongoDB cleanup completed for '${dbName}'.`);
+} else {
+  console.log('[e2e] MongoDB cleanup skipped: database configuration is missing.');
+}
   })();
 }
 
