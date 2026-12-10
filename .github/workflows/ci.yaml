@@ -129,7 +129,7 @@ jobs:
         run: npm run lint
 
   frontend-test:
-    needs: frontend-lint
+    needs: [detect-changes, frontend-lint]
     if: |
       always() &&
       (needs.frontend-lint.result == 'success' || needs.frontend-lint.result == 'skipped') &&
@@ -165,8 +165,6 @@ jobs:
           path: frontend/coverage/jest/
           if-no-files-found: ignore
 
-  backend-test:
-    needs: backend-lint
   # ==================================================
   # 4. BACKEND TEST
   # ==================================================
@@ -265,8 +263,8 @@ jobs:
       vars.SONAR_ENABLED == 'true' &&
       (needs.backend-test.result == 'success' ||
        needs.backend-test.result == 'skipped') &&
-      (needs.detect-changes.outputs.backend_changed == 'true' ||
-       needs.detect-changes.outputs.workflow_changed == 'true')
+      (needs.frontend-test.result == 'success' ||
+       needs.frontend-test.result == 'skipped')
 
     runs-on: ubuntu-latest
 
@@ -307,17 +305,8 @@ jobs:
     needs: sonar-analysis
     if: |
       always() &&
-      (needs.frontend-lint.result == 'success' || needs.frontend-lint.result == 'skipped') &&
-      (needs.frontend-test.result == 'success' || needs.frontend-test.result == 'skipped') &&
-      (needs.detect-changes.outputs.backend_changed == 'true' &&
-       needs.backend-test.result == 'success' &&
-       needs.sonar-analysis.result == 'success' ||
-       needs.detect-changes.outputs.backend_changed != 'true' &&
-       (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
-       (needs.sonar-analysis.result == 'success' || needs.sonar-analysis.result == 'skipped')) &&
-      (needs.detect-changes.outputs.frontend_changed == 'true' ||
-       needs.detect-changes.outputs.backend_changed == 'true' ||
-       needs.detect-changes.outputs.workflow_changed == 'true')
+       needs.sonar-analysis.result == 'success'
+       
     runs-on: ubuntu-latest
 
     steps:
@@ -345,13 +334,11 @@ jobs:
   # ==================================================
 
   e2e:
-    needs: frontend-build
+    needs: [detect-changes, frontend-build]
     if: |
       always() &&
       (needs.frontend-build.result == 'success' ||
        needs.frontend-build.result == 'skipped') &&
-      (needs.backend-test.result == 'success' ||
-       needs.backend-test.result == 'skipped') &&
       (
         needs.detect-changes.outputs.frontend_changed == 'true' ||
         needs.detect-changes.outputs.backend_changed == 'true' ||
