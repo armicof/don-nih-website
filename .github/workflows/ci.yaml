@@ -255,9 +255,16 @@ jobs:
   # ==================================================
 
   sonar-analysis:
-    needs: [backend-test, frontend-test]
+    needs: [detect-changes, backend-test, frontend-test]
     if: |
-      vars.SONAR_ENABLED == 'true'
+      always() &&
+      vars.SONAR_ENABLED == 'true' &&
+      (needs.detect-changes.outputs.frontend_changed == 'true' ||
+      needs.detect-changes.outputs.backend_changed == 'true' ||
+      needs.detect-changes.outputs.workflow_changed == 'true') &&
+      (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
+      (needs.frontend-test.result == 'success' || needs.frontend-test.result == 'skipped') &&
+      !(needs.backend-test.result == 'failure' || needs.frontend-test.result == 'failure')
 
     runs-on: ubuntu-latest
 
@@ -295,10 +302,19 @@ jobs:
   # ==================================================
 
   frontend-build:
-    needs: sonar-analysis
+    needs: [detect-changes, frontend-lint, frontend-test, backend-test, sonar-analysis]
     if: |
       always() &&
-       needs.sonar-analysis.result == 'success'
+      needs.sonar-analysis.result == 'success' &&
+      (needs.frontend-lint.result == 'success' || needs.frontend-lint.result == 'skipped') &&
+      (needs.frontend-test.result == 'success' || needs.frontend-test.result == 'skipped') &&
+      (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
+      !(needs.frontend-lint.result == 'failure' ||
+        needs.frontend-test.result == 'failure' ||
+        needs.backend-test.result == 'failure') &&
+      (needs.detect-changes.outputs.frontend_changed == 'true' ||
+        needs.detect-changes.outputs.backend_changed == 'true' ||
+        needs.detect-changes.outputs.workflow_changed == 'true')
        
     runs-on: ubuntu-latest
 
