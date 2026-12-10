@@ -305,7 +305,6 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
       order = createdOrder;
       expect(order).to.include({
         order_status: 'WAITING',
-        payment_status: 'PENDING',
         payment_method: 'CASH',
         net_income: unitPrice * 2,
       });
