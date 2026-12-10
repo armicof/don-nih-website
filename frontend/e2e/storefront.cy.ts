@@ -33,6 +33,10 @@ function selectMenuButton(menuName: string) {
     .find('button.add-button');
 }
 
+function getVisibleInput(selector: string) {
+  return cy.get(`${selector}:visible`).should('have.length', 1);
+}
+
 describe('Don.Nih! Storefront E2E (Cypress)', () => {
   it('guest browsing, require login guards, auth validation, and accessible dialogs', () => {
     const failures: string[] = [];
@@ -53,7 +57,7 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
     cy.get('.product-card').filter((_, card) => /latte/i.test(card.textContent || '')).should('have.length', 0);
     cy.contains('button', /^Semua menu$/i).click();
 
-    cy.get('input[aria-label="Cari menu"], input[placeholder*="Cari"]').first().as('search');
+    cy.get('input[aria-label="Cari menu"]:visible, input[placeholder*="Cari"]:visible').first().as('search');
     cy.get('@search').should('have.attr', 'maxlength', '100');
     cy.get('@search').clear().type('no-matching-menu-e2e');
     cy.contains('h1, h2, h3', /^Menu tidak ditemukan$/).should('be.visible');
@@ -87,21 +91,21 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
     });
 
     // Auth negative check: invalid login stays on #/login
-    cy.get('input[name="email"]').clear().type('nonexistent-guest@example.test');
-    cy.get('input[name="password"]').clear().type('WrongPassword123!', { log: false });
-    cy.get('button[aria-label="Tampilkan password"]').click();
-    cy.get('input[name="password"]').should('have.attr', 'type', 'text');
-    cy.get('button[aria-label="Sembunyikan password"]').click();
-    cy.get('input[name="password"]').should('have.attr', 'type', 'password');
+    getVisibleInput('input[name="email"]').clear().type('nonexistent-guest@example.test');
+    getVisibleInput('input[name="password"]').clear().type('WrongPassword123!', { log: false });
+    cy.get('button[aria-label="Tampilkan password"]:visible').click();
+    getVisibleInput('input[name="password"]').should('have.attr', 'type', 'text');
+    cy.get('button[aria-label="Sembunyikan password"]:visible').click();
+    getVisibleInput('input[name="password"]').should('have.attr', 'type', 'password');
     mutation('/auth/login', 'POST', () => {
-      cy.contains('button', /^Masuk$/).click();
+      cy.contains('button:visible', /^Masuk$/).click();
     }, 401);
     cy.url().should('match', /#\/login$/);
     noOverflow();
 
     // Register form attributes & pattern validation
     go('/register');
-    cy.get('input[name="username"]')
+    getVisibleInput('input[name="username"]')
       .should('have.attr', 'minlength', '3')
       .and('have.attr', 'maxlength', '30')
       .clear()
@@ -115,19 +119,19 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
         expect(($input[0] as HTMLInputElement).validity.patternMismatch).to.be.true;
       });
 
-    cy.get('input[name="fullname"]')
+    getVisibleInput('input[name="fullname"]')
       .should('have.attr', 'minlength', '2')
       .and('have.attr', 'maxlength', '100');
 
-    cy.get('input[name="phone_number"]')
+    getVisibleInput('input[name="phone_number"]')
       .should('have.attr', 'maxlength', '25')
       .and('not.have.attr', 'required');
 
-    cy.get('input[name="email"]')
+    getVisibleInput('input[name="email"]')
       .should('have.attr', 'maxlength', '254')
       .and('have.attr', 'required');
 
-    cy.get('input[name="password"]')
+    getVisibleInput('input[name="password"]')
       .should('have.attr', 'minlength', '8')
       .and('have.attr', 'maxlength', '128');
 
@@ -156,14 +160,14 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
 
     // 1. Register via UI, verify session cookie, logout, and verify donnih-return redirect on login
     go('/register');
-    cy.get('input[name="fullname"]').clear().type(customer.fullname);
-    cy.get('input[name="username"]').clear().type(customer.username);
-    cy.get('input[name="phone_number"]').clear().type(customer.phone_number);
-    cy.get('input[name="email"]').clear().type(customer.email);
-    cy.get('input[name="password"]').clear().type(customer.password, { log: false });
+    getVisibleInput('input[name="fullname"]').clear().type(customer.fullname);
+    getVisibleInput('input[name="username"]').clear().type(customer.username);
+    getVisibleInput('input[name="phone_number"]').clear().type(customer.phone_number);
+    getVisibleInput('input[name="email"]').clear().type(customer.email);
+    getVisibleInput('input[name="password"]').clear().type(customer.password, { log: false });
 
     mutation<{ user: User }>('/auth/register', 'POST', () => {
-      cy.contains('button', /^Buat akun$/).click();
+      cy.contains('button:visible', /^Buat akun$/).click();
     }, 201).then((result) => {
       expect(result.user).to.include({
         username: customer.username,
@@ -179,12 +183,13 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
 
     // Trigger RequireLogin from /profile and login -> should redirect back to /profile
     go('/profile');
-    cy.contains('a, button', /masuk/i).first().click();
-    cy.get('input[name="email"]').clear().type(customer.email);
-    cy.get('input[name="password"]').clear().type(customer.password, { log: false });
+    cy.contains('a:visible, button:visible', /masuk/i).first().click();
+    cy.url().should('match', /#\/login$/);
+    getVisibleInput('input[name="email"]').clear().type(customer.email);
+    getVisibleInput('input[name="password"]').clear().type(customer.password, { log: false });
 
     mutation('/auth/login', 'POST', () => {
-      cy.contains('button', /^Masuk$/).click();
+      cy.contains('button:visible', /^Masuk$/).click();
     }, 200);
 
     cy.url().should('match', /#\/profile$/);
@@ -252,7 +257,7 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
       noOverflow();
 
       mutation<Cart>('/cart', 'POST', () => {
-        cy.contains('button', /^Tambah ke keranjang$/).click();
+        cy.contains('button:visible', /^Tambah ke keranjang$/).click();
       }, 201).then((cart) => {
         expect(cart.items).to.have.length.greaterThan(0);
         unitPrice = cart.items[0].unit_price;
@@ -264,7 +269,7 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
 
       selectMenuButton('Pancake').click();
       mutation<Cart>('/cart', 'POST', () => {
-        cy.contains('button', /^Tambah ke keranjang$/).click();
+        cy.contains('button:visible', /^Tambah ke keranjang$/).click();
       }, 201).then((twoItems) => {
         expect(twoItems.items).to.have.length(2);
         go('/cart');
@@ -272,14 +277,14 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
         const pancake = twoItems.items.find((item) => /pancake/i.test(item.name));
         expect(pancake, 'Expected pancake item in cart').to.exist;
         mutation(`/cart/${pancake!.id}`, 'DELETE', () => {
-          cy.get(`button[aria-label="Hapus ${pancake!.name}"]`).click();
+          cy.get(`button[aria-label="Hapus ${pancake!.name}"]:visible`).click();
         });
         cy.contains('h1, h2, h3', new RegExp(pancake!.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')).should('not.exist');
 
         const latteItem = twoItems.items.find((i) => /latte/i.test(i.name));
         expect(latteItem, 'Expected latte item in cart').to.exist;
         mutation<Cart>(`/cart/${latteItem!.id}`, 'PATCH', () => {
-          cy.get(`button[aria-label="Tambah jumlah ${latteItem!.name}"]`).click();
+          cy.get(`button[aria-label="Tambah jumlah ${latteItem!.name}"]:visible`).click();
         }).then((changed) => {
           expect(changed.total).to.equal(unitPrice * 2);
         });
@@ -296,40 +301,38 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
 
     // 3. Checkout order
     cy.contains(paymentText).should('be.visible');
-    cy.contains('button', /Lanjut checkout/i).click();
+    cy.contains('button:visible', /Lanjut checkout/i).click();
     noOverflow();
 
-    
-mutation<Order>('/orders', 'POST', () => {
-  cy.contains('button', /^Buat pesanan$/).click();
-}, 201).then((createdOrder) => {
-  order = createdOrder;
+    mutation<Order>('/orders', 'POST', () => {
+      cy.contains('button:visible', /^Buat pesanan$/).click();
+    }, 201).then((createdOrder) => {
+      order = createdOrder;
 
-  // Validate fields actually returned by the backend
-  expect(order).to.include({
-    order_status: 'WAITING',
-    net_income: unitPrice * 2,
-  });
+      // Validate fields actually returned by the backend
+      expect(order).to.include({
+        order_status: 'WAITING',
+        net_income: unitPrice * 2,
+      });
 
-  expect(order.id).to.be.a('number');
-  expect(order.user_id).to.be.a('string').and.not.be.empty;
-  expect(order.customer_name).to.equal(customer.fullname);
-  expect(order.created_at).to.be.a('string');
-  expect(order.updated_at).to.be.a('string');
+      expect(order.id).to.be.a('number');
+      expect(order.user_id).to.be.a('string').and.not.be.empty;
+      expect(order.customer_name).to.equal(customer.fullname);
+      expect(order.created_at).to.be.a('string');
+      expect(order.updated_at).to.be.a('string');
 
-  expect(order.items).to.have.length(1);
-  expect(order.items[0]).to.include({
-    name: latte.name,
-    quantity: 2,
-    price: unitPrice,
-  });
+      expect(order.items).to.have.length(1);
+      expect(order.items[0]).to.include({
+        name: latte.name,
+        quantity: 2,
+        price: unitPrice,
+      });
 
-  expect(order.events.map((event) => event.status))
-    .to.deep.equal(['WAITING']);
+      expect(order.events.map((event) => event.status))
+        .to.deep.equal(['WAITING']);
 
-  cy.url().should('match', new RegExp(`#/orders/${order.id}$`));
-});
-
+      cy.url().should('match', new RegExp(`#/orders/${order.id}$`));
+    });
 
     cy.get('.timeline li.reached').should('have.length', 1);
     cy.get('.timeline li.reached p')
@@ -378,9 +381,11 @@ mutation<Order>('/orders', 'POST', () => {
       logout();
       login(adminEmail, adminPassword, true);
 
+      go('/admin/orders');
       cy.then(() => {
-        go('/admin/orders');
-        cy.get('input[aria-label="Cari nomor pesanan atau pelanggan"]').clear().type(String(order.id));
+        getVisibleInput('input[aria-label="Cari nomor pesanan atau pelanggan"]')
+          .clear()
+          .type(String(order.id));
         cy.contains('h1, h2, h3', new RegExp(`^Pesanan #${order.id}$`)).should('be.visible');
       });
 
@@ -391,28 +396,30 @@ mutation<Order>('/orders', 'POST', () => {
     // 5. Profile persistence & re-login
     go('/profile');
     const updatedName = `Nama baru ${tag}`;
-    cy.get('input[name="fullname"]').clear().type(updatedName);
-    cy.get('input[name="phone_number"]').clear().type('081234567890');
+    getVisibleInput('input[name="fullname"]').clear().type(updatedName);
+    getVisibleInput('input[name="phone_number"]').clear().type('081234567890');
     mutation('/profile', 'PATCH', () => {
-      cy.contains('button', /^Simpan perubahan$/).click();
+      cy.contains('button:visible', /^Simpan perubahan$/).click();
     });
 
     cy.reload();
-    cy.get('input[name="fullname"]').should('have.value', updatedName);
-    cy.get('input[name="phone_number"]').should('have.value', '081234567890');
+    getVisibleInput('input[name="fullname"]').should('have.value', updatedName);
+    getVisibleInput('input[name="phone_number"]').should('have.value', '081234567890');
     noOverflow();
 
     logout();
     login(customer.email, customer.password);
 
+    go('/orders');
     cy.then(() => {
-      go('/orders');
       cy.contains('h1, h2, h3', new RegExp(`^Pesanan #${order.id}$`)).should('be.visible');
-      go('/favorites');
-      selectMenuButton(latte.name).should('be.visible');
-      go('/cart');
-      cy.contains('h1, h2, h3', /^Keranjang masih kosong$/).should('be.visible');
     });
+    go('/favorites');
+    cy.then(() => {
+      selectMenuButton(latte.name).should('be.visible');
+    });
+    go('/cart');
+    cy.contains('h1, h2, h3', /^Keranjang masih kosong$/).should('be.visible');
 
     noOverflow();
     cy.then(() => {
