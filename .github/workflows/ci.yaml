@@ -5,34 +5,35 @@ on:
     branches:
       - main
     paths:
-      - 'frontend/**'
-      - 'backend/**'
-      - 'tests/**'
-      - 'requirements.txt'
-      - 'Procfile'
-      - '.env.example'
-      - '.github/workflows/**'
+      - "frontend/**"
+      - "backend/**"
+      - "tests/**"
+      - "requirements.txt"
+      - "Procfile"
+      - ".env.example"
+      - ".github/workflows/**"
+
   pull_request:
     branches:
       - main
     paths:
-      - 'frontend/**'
-      - 'backend/**'
-      - 'tests/**'
-      - 'requirements.txt'
-      - 'Procfile'
-      - '.env.example'
-      - '.github/workflows/**'
+      - "frontend/**"
+      - "backend/**"
+      - "tests/**"
+      - "requirements.txt"
+      - "Procfile"
+      - ".env.example"
+      - ".github/workflows/**"
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  MONGODB_DB_NAME: ${{ secrets.MONGODB_DB_NAME }}
-  MONGODB_URI: ${{ secrets.MONGODB_SMOKETEST_URI }}
-
 jobs:
+  # ==================================================
+  # 1. DETECT CHANGES
+  # ==================================================
+
   detect-changes:
     runs-on: ubuntu-latest
 
@@ -68,11 +69,17 @@ jobs:
           files: |
             .github/workflows/**
 
+  # ==================================================
+  # 2. BACKEND LINT
+  # ==================================================
+
   backend-lint:
     needs: detect-changes
+
     if: |
       needs.detect-changes.outputs.backend_changed == 'true' ||
       needs.detect-changes.outputs.workflow_changed == 'true'
+
     runs-on: ubuntu-latest
 
     steps:
@@ -81,9 +88,9 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-          cache: 'pip'
-          cache-dependency-path: 'requirements.txt'
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "requirements.txt"
 
       - name: Install Python Dependencies
         run: |
@@ -92,9 +99,15 @@ jobs:
       - name: Lint Python
         run: ruff check backend tests
 
+  # ==================================================
+  # 3. FRONTEND LINT
+  # ==================================================
+
   frontend-lint:
     needs: detect-changes
+
     if: needs.detect-changes.outputs.frontend_changed == 'true'
+
     runs-on: ubuntu-latest
 
     steps:
@@ -103,9 +116,9 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: './frontend/package-lock.json'
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "./frontend/package-lock.json"
 
       - name: Install Frontend Dependencies
         run: |
@@ -154,12 +167,25 @@ jobs:
 
   backend-test:
     needs: backend-lint
+  # ==================================================
+  # 4. BACKEND TEST
+  # ==================================================
+
+  backend-test:
+    needs: [detect-changes, backend-lint]
+
     if: |
       always() &&
-      (needs.backend-lint.result == 'success' || needs.backend-lint.result == 'skipped') &&
+      (needs.backend-lint.result == 'success' ||
+       needs.backend-lint.result == 'skipped') &&
       (needs.detect-changes.outputs.backend_changed == 'true' ||
        needs.detect-changes.outputs.workflow_changed == 'true')
+
     runs-on: ubuntu-latest
+
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27017
+      MONGODB_DB_NAME: donnih_backend_test
 
     services:
       mongodb:
@@ -178,9 +204,9 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-          cache: 'pip'
-          cache-dependency-path: 'requirements.txt'
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "requirements.txt"
 
       - name: Install Backend Dependencies
         run: |
@@ -210,8 +236,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           python -m backend.server --host 127.0.0.1 --port 8000 > server.log 2>&1 &
           SERVER_PID=$!
+
           trap 'kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true' EXIT
 
           for attempt in {1..30}; do
@@ -220,17 +248,26 @@ jobs:
             fi
             sleep 1
           done
+
           python -c "import json; data=json.load(open('health.json')); assert data['ok'] and data['storage']=='mongodb' and data['demo_data']"
+
           curl --silent --fail http://127.0.0.1:8000/api/menus -o menus.json
+
           python -c "import json; assert len(json.load(open('menus.json'))) == 7"
+
+  # ==================================================
+  # 5. SONARCLOUD ANALYSIS
+  # ==================================================
 
   sonar-analysis:
     needs: [backend-test, frontend-test]
     if: |
       vars.SONAR_ENABLED == 'true' &&
-      (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
+      (needs.backend-test.result == 'success' ||
+       needs.backend-test.result == 'skipped') &&
       (needs.detect-changes.outputs.backend_changed == 'true' ||
        needs.detect-changes.outputs.workflow_changed == 'true')
+
     runs-on: ubuntu-latest
 
     steps:
@@ -250,6 +287,7 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io
+
         with:
           args: >
             -Dsonar.projectKey=${{ secrets.SONAR_PROJECT_KEY }}
@@ -260,6 +298,10 @@ jobs:
             -Dsonar.python.coverage.reportPaths=coverage.xml
             -Dsonar.qualitygate.wait=true
             -Dsonar.coverage.exclusions=frontend/**
+
+  # ==================================================
+  # 6. FRONTEND BUILD
+  # ==================================================
 
   frontend-build:
     needs: sonar-analysis
@@ -284,9 +326,9 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: './frontend/package-lock.json'
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "./frontend/package-lock.json"
 
       - name: Install Frontend Dependencies
         run: |
@@ -298,16 +340,31 @@ jobs:
       - name: Typecheck & Build Frontend
         run: npm --prefix frontend run build
 
+  # ==================================================
+  # 7. END-TO-END TEST (CYPRESS)
+  # ==================================================
+
   e2e:
     needs: frontend-build
     if: |
       always() &&
-      (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped') &&
-      (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
-      (needs.detect-changes.outputs.frontend_changed == 'true' ||
-       needs.detect-changes.outputs.backend_changed == 'true' ||
-       needs.detect-changes.outputs.workflow_changed == 'true')
+      (needs.frontend-build.result == 'success' ||
+       needs.frontend-build.result == 'skipped') &&
+      (needs.backend-test.result == 'success' ||
+       needs.backend-test.result == 'skipped') &&
+      (
+        needs.detect-changes.outputs.frontend_changed == 'true' ||
+        needs.detect-changes.outputs.backend_changed == 'true' ||
+        needs.detect-changes.outputs.workflow_changed == 'true'
+      )
+
     runs-on: ubuntu-latest
+
+    timeout-minutes: 20
+
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27017
+      MONGODB_DB_NAME: donnih_e2e_test
 
     services:
       mongodb:
@@ -326,9 +383,9 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-          cache: 'pip'
-          cache-dependency-path: 'requirements.txt'
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "requirements.txt"
 
       - name: Install Python Dependencies
         run: |
@@ -337,14 +394,24 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: './frontend/package-lock.json'
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "./frontend/package-lock.json"
 
       - name: Install Cypress system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk2.0-0 libgtk-3-0 libgbm-dev libnotify-dev libnss3 libxss1 libasound2t64 libxtst6 xauth xvfb
+          sudo apt-get install -y \
+            libgtk2.0-0 \
+            libgtk-3-0 \
+            libgbm-dev \
+            libnotify-dev \
+            libnss3 \
+            libxss1 \
+            libasound2t64 \
+            libxtst6 \
+            xauth \
+            xvfb
 
       - name: Install Frontend Dependencies
         run: |

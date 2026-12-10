@@ -61,3 +61,18 @@ export function navigate(path: string) { window.location.hash = path; }
 export function isSafeReturnRoute(route: string) {
   return /^\/(menu|favorites|cart|orders(?:\/\d+)?|profile)$/.test(route);
 }
+
+
+export function saveReturnRoute(
+  route = window.location.hash.slice(1)
+) {
+  try {
+    if (isSafeReturnRoute(route)) {
+      sessionStorage.setItem('donnih-return', route);
+    } else {
+      sessionStorage.removeItem('donnih-return');
+    }
+  } catch {
+    // Session storage unavailable; login will use its default route.
+  }
+}

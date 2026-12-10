@@ -4,11 +4,12 @@ import { AdminMenus, AdminToppings } from './Admin';
 import { Auth, RequireLogin } from './Auth';
 import { Cart } from './Cart';
 import { Catalog } from './Catalog';
-import { useRoute } from './hooks';
+import { saveReturnRoute, useRoute } from './hooks';
 import { OrderDetail, Orders } from './Orders';
 import { Profile } from './Profile';
 import { useStore } from './store';
 import { Empty, ErrorBox, Loading } from './ui';
+
 
 const customerNav = [
   { path: '/menu', label: 'Menu', icon: Coffee },
@@ -58,7 +59,8 @@ export function App() {
   return <div className="app-shell">
     <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); mainRef.current?.focus(); }}>Lewati ke konten</a>
     <aside className="sidebar"><a href="#/menu" className="brand"><Coffee size={31} /><span>donnih<span className="brand-dot">.</span></span></a><p className="brand-caption">COFFEE & GOOD COMPANY</p><div className="sidebar-divider" /><span className="nav-heading">{adminMode ? 'WORKSPACE' : 'YOUR DAILY COMPANION'}</span><nav aria-label="Navigasi utama">{nav.map(item => { const active = route === item.path || route.startsWith(`${item.path}/`); return <a key={item.path} href={`#${item.path}`} className={`nav-link ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined}><item.icon size={20} /><span>{item.label}</span>{item.path === '/cart' && cartCount > 0 && <span className="nav-count">{cartCount > 99 ? '99+' : cartCount}</span>}</a>; })}</nav>{store.user?.role === 'admin' && <a className="mode-switch" href={adminMode ? '#/menu' : '#/admin/orders'}><ShieldCheck size={18} />{adminMode ? 'Tampilan pelanggan' : 'Ruang admin'}<ArrowRight size={15} /></a>}<div className="sidebar-bottom"><div className="sidebar-message"><Coffee size={25} /><p>Good days start<br />with good coffee.</p><span>Made with love, always.</span></div><small>Pembayaran tunai di kasir.<br />Bukan layanan pembayaran online.</small></div></aside>
-    <div className="main-shell"><header className="topbar"><a href="#/menu" className="mobile-brand">donnih<span>.</span></a><div className="topbar-location"><span className="location-dot" />{adminMode ? 'Admin workspace' : 'Coffee & kitchen'}<span className="topbar-separator">/</span><span>Donnih</span></div><div className="topbar-actions">{store.user ? <a href="#/profile" className="user-chip"><span className="avatar">{store.user.avatar_url ? <img src={store.user.avatar_url} alt="" /> : <UserRound size={18} />}</span><span>{store.user.fullname.split(' ')[0]}</span></a> : <a href="#/login" className="button compact">Masuk <ArrowRight size={15} /></a>}</div></header>
+    <div className="main-shell"><header className="topbar"><a href="#/menu" className="mobile-brand">donnih<span>.</span></a><div className="topbar-location"><span className="location-dot" />{adminMode ? 'Admin workspace' : 'Coffee & kitchen'}<span className="topbar-separator">/</span><span>Donnih</span></div><div className="topbar-actions">{store.user ? <a href="#/profile" className="user-chip"><span className="avatar">{store.user.avatar_url ? <img src={store.user.avatar_url} alt="" /> : <UserRound size={18} />}</span><span>{store.user.fullname.split(' ')[0]}</span></a> : 
+    <a href="#/login" className="button compact" onClick={() => saveReturnRoute()}> Masuk <ArrowRight size={15} /></a>}</div></header>
     {store.user?.role === 'admin' && <div className="mobile-mode"><a href={adminMode ? '#/menu' : '#/admin/orders'}><ShieldCheck size={14} />{adminMode ? 'Beralih ke tampilan pelanggan' : 'Buka ruang admin'}<ArrowRight size={14} /></a></div>}
     <main id="main-content" tabIndex={-1} ref={mainRef} className="main-content">{!privateRoute && store.authError && <ErrorBox message={`Sesi belum dapat diperiksa: ${store.authError}`} retry={store.retryAuth} />}{page}</main><footer className="page-footer"><span>donnih. <span>Good coffee, good company.</span></span></footer></div>
     <nav className="bottom-nav" aria-label="Navigasi mobile">{nav.map(item => { const active = route === item.path || route.startsWith(`${item.path}/`); return <a key={item.path} href={`#${item.path}`} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}><span className="mobile-nav-icon"><item.icon size={21} />{item.path === '/cart' && cartCount > 0 && <span className="mobile-cart-count">{cartCount > 99 ? '99+' : cartCount}</span>}</span><span>{item.label}</span></a>; })}</nav>
