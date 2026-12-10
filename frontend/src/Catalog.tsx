@@ -39,7 +39,6 @@ export function Catalog({ favoritesOnly = false }: { favoritesOnly?: boolean }) 
   </>;
 }
 
-
 function MenuDetail({ menu, onClose }: { menu: Menu; onClose: () => void }) {
   const store = useStore();
   const query = useQuery<Topping[]>('/toppings');
@@ -52,29 +51,33 @@ function MenuDetail({ menu, onClose }: { menu: Menu; onClose: () => void }) {
 
   const toppings = query.data?.filter(topping => topping.active) ?? [];
 
-  // Pilih default berdasarkan topping aktif dari API.
+  // Pilih default berdasarkan topping aktif dari API (prioritas Regular & Cold).
   // Pilihan pengguna yang masih valid tidak akan ditimpa.
   useEffect(() => {
     if (!query.data) return;
 
     const activeToppings = query.data.filter(topping => topping.active);
+    const defaultSize =
+      activeToppings.find(topping => topping.kind === 'size' && /regular/i.test(topping.name))?.id ??
+      activeToppings.find(topping => topping.kind === 'size')?.id ??
+      null;
+    const defaultTemperature =
+      activeToppings.find(topping => topping.kind === 'temperature' && /cold/i.test(topping.name))?.id ??
+      activeToppings.find(topping => topping.kind === 'temperature')?.id ??
+      null;
 
     setSize(current =>
       current !== null &&
-      activeToppings.some(topping =>
-        topping.id === current && topping.kind === 'size'
-      )
+      activeToppings.some(topping => topping.id === current && topping.kind === 'size')
         ? current
-        : activeToppings.find(topping => topping.kind === 'size')?.id ?? null
+        : defaultSize
     );
 
     setTemperature(current =>
       current !== null &&
-      activeToppings.some(topping =>
-        topping.id === current && topping.kind === 'temperature'
-      )
+      activeToppings.some(topping => topping.id === current && topping.kind === 'temperature')
         ? current
-        : activeToppings.find(topping => topping.kind === 'temperature')?.id ?? null
+        : defaultTemperature
     );
   }, [query.data]);
 
