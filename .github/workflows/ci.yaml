@@ -106,7 +106,9 @@ jobs:
   frontend-lint:
     needs: detect-changes
 
-    if: needs.detect-changes.outputs.frontend_changed == 'true'
+    if: |
+      needs.detect-changes.outputs.frontend_changed == 'true' ||
+      needs.detect-changes.outputs.workflow_changed == 'true'
 
     runs-on: ubuntu-latest
 
@@ -132,7 +134,7 @@ jobs:
     needs: frontend-lint
     if: |
       always() &&
-      (needs.frontend-lint.result == 'success' || needs.frontend-lint.result == 'skipped')
+      needs.frontend-lint.result == 'success'
     runs-on: ubuntu-latest
 
     steps:
