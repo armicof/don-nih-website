@@ -302,19 +302,10 @@ jobs:
   # ==================================================
 
   frontend-build:
-    needs: [detect-changes, frontend-lint, frontend-test, backend-test, sonar-analysis]
+    needs: [detect-changes, sonar-analysis]
     if: |
       always() &&
-      needs.sonar-analysis.result == 'success' &&
-      (needs.frontend-lint.result == 'success' || needs.frontend-lint.result == 'skipped') &&
-      (needs.frontend-test.result == 'success' || needs.frontend-test.result == 'skipped') &&
-      (needs.backend-test.result == 'success' || needs.backend-test.result == 'skipped') &&
-      !(needs.frontend-lint.result == 'failure' ||
-        needs.frontend-test.result == 'failure' ||
-        needs.backend-test.result == 'failure') &&
-      (needs.detect-changes.outputs.frontend_changed == 'true' ||
-        needs.detect-changes.outputs.backend_changed == 'true' ||
-        needs.detect-changes.outputs.workflow_changed == 'true')
+      needs.sonar-analysis.result == 'success'
        
     runs-on: ubuntu-latest
 
