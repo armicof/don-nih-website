@@ -257,11 +257,7 @@ jobs:
   sonar-analysis:
     needs: [backend-test, frontend-test]
     if: |
-      vars.SONAR_ENABLED == 'true' &&
-      (needs.backend-test.result == 'success' ||
-       needs.backend-test.result == 'skipped') &&
-      (needs.frontend-test.result == 'success' ||
-       needs.frontend-test.result == 'skipped')
+      vars.SONAR_ENABLED == 'true'
 
     runs-on: ubuntu-latest
 
