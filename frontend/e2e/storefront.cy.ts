@@ -268,15 +268,18 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
       }, 201).then((twoItems) => {
         expect(twoItems.items).to.have.length(2);
         go('/cart');
-        const pancake = twoItems.items.find((item) => item.name === 'Pancake')!;
-        mutation(`/cart/${pancake.id}`, 'DELETE', () => {
-          cy.get(`button[aria-label="Hapus ${pancake.name}"]`).click();
-        });
-        cy.contains('h1, h2, h3', /^Pancake$/).should('not.exist');
 
-        const latteItem = twoItems.items.find((i) => /latte/i.test(i.name))!;
-        mutation<Cart>(`/cart/${latteItem.id}`, 'PATCH', () => {
-          cy.get(`button[aria-label="Tambah jumlah ${latteItem.name}"]`).click();
+        const pancake = twoItems.items.find((item) => /pancake/i.test(item.name));
+        expect(pancake, 'Expected pancake item in cart').to.exist;
+        mutation(`/cart/${pancake!.id}`, 'DELETE', () => {
+          cy.get(`button[aria-label="Hapus ${pancake!.name}"]`).click();
+        });
+        cy.contains('h1, h2, h3', new RegExp(pancake!.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')).should('not.exist');
+
+        const latteItem = twoItems.items.find((i) => /latte/i.test(i.name));
+        expect(latteItem, 'Expected latte item in cart').to.exist;
+        mutation<Cart>(`/cart/${latteItem!.id}`, 'PATCH', () => {
+          cy.get(`button[aria-label="Tambah jumlah ${latteItem!.name}"]`).click();
         }).then((changed) => {
           expect(changed.total).to.equal(unitPrice * 2);
         });
