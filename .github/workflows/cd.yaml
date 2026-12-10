@@ -1,4 +1,4 @@
-name: CD — Deploy to AWS EC2 via SSM
+name: CD - Deploy to AWS EC2 via SSM
 
 on:
   workflow_run:

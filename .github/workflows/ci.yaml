@@ -1,4 +1,4 @@
-name: CI — Don.Nih! (Frontend, Backend & MongoDB)
+name: CI - Testing for Integration
 
 on:
   push:
@@ -128,19 +128,52 @@ jobs:
         working-directory: frontend
         run: npm run lint
 
+  frontend-test:
+    needs: frontend-lint
+    if: |
+      always() &&
+      (needs.frontend-lint.result == 'success' || needs.frontend-lint.result == 'skipped')
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: './frontend/package-lock.json'
+
+      - name: Install Frontend Dependencies
+        run: |
+          npm --prefix frontend ci --ignore-scripts
+
+      - name: Typecheck frontend tests
+        run: npm --prefix frontend run test:typecheck
+
+      - name: Run Jest unit tests with coverage
+        run: npm --prefix frontend run test:coverage
+
+      - name: Upload Jest coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jest-coverage-report
+          path: frontend/coverage/jest/
+          if-no-files-found: ignore
+
   # ==================================================
   # 4. BACKEND TEST
   # ==================================================
 
   backend-test:
-    needs: [detect-changes, backend-lint]
+    needs: backend-lint
 
     if: |
       always() &&
       (needs.backend-lint.result == 'success' ||
-       needs.backend-lint.result == 'skipped') &&
-      (needs.detect-changes.outputs.backend_changed == 'true' ||
-       needs.detect-changes.outputs.workflow_changed == 'true')
+       needs.backend-lint.result == 'skipped') 
 
     runs-on: ubuntu-latest
 
@@ -221,14 +254,13 @@ jobs:
   # ==================================================
 
   sonar-analysis:
-    needs: [detect-changes, backend-test]
-
+    needs: [backend-test, frontend-test]
     if: |
       vars.SONAR_ENABLED == 'true' &&
       (needs.backend-test.result == 'success' ||
        needs.backend-test.result == 'skipped') &&
-      (needs.detect-changes.outputs.backend_changed == 'true' ||
-       needs.detect-changes.outputs.workflow_changed == 'true')
+      (needs.frontend-test.result == 'success' ||
+       needs.frontend-test.result == 'skipped')
 
     runs-on: ubuntu-latest
 
@@ -266,37 +298,11 @@ jobs:
   # ==================================================
 
   frontend-build:
-    needs:
-      - detect-changes
-      - frontend-lint
-      - backend-test
-      - sonar-analysis
-
+    needs: sonar-analysis
     if: |
       always() &&
-      (needs.frontend-lint.result == 'success' ||
-       needs.frontend-lint.result == 'skipped') &&
-      (needs.backend-test.result == 'success' ||
-       needs.backend-test.result == 'skipped') &&
-      (
-        needs.sonar-analysis.result == 'success' ||
-        (
-          needs.sonar-analysis.result == 'skipped' &&
-          (
-            vars.SONAR_ENABLED != 'true' ||
-            (
-              needs.detect-changes.outputs.backend_changed != 'true' &&
-              needs.detect-changes.outputs.workflow_changed != 'true'
-            )
-          )
-        )
-      ) &&
-      (
-        needs.detect-changes.outputs.frontend_changed == 'true' ||
-        needs.detect-changes.outputs.backend_changed == 'true' ||
-        needs.detect-changes.outputs.workflow_changed == 'true'
-      )
-
+       needs.sonar-analysis.result == 'success'
+       
     runs-on: ubuntu-latest
 
     steps:
@@ -324,22 +330,10 @@ jobs:
   # ==================================================
 
   e2e:
-    needs:
-      - detect-changes
-      - frontend-build
-      - backend-test
-
+    needs: frontend-build
     if: |
       always() &&
-      (needs.frontend-build.result == 'success' ||
-       needs.frontend-build.result == 'skipped') &&
-      (needs.backend-test.result == 'success' ||
-       needs.backend-test.result == 'skipped') &&
-      (
-        needs.detect-changes.outputs.frontend_changed == 'true' ||
-        needs.detect-changes.outputs.backend_changed == 'true' ||
-        needs.detect-changes.outputs.workflow_changed == 'true'
-      )
+      needs.frontend-build.result == 'success'
 
     runs-on: ubuntu-latest
 
