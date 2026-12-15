@@ -9,7 +9,15 @@ export const user: User = {
   avatar_url: null,
   role: 'user',
 };
-export const admin: User = { ...user, id: 'a1', email: 'admin@example.com', fullname: 'Admin Donnih', username: 'admin', role: 'admin' };
+
+export const admin: User = {
+  ...user,
+  id: 'a1',
+  email: 'admin@example.com',
+  fullname: 'Admin Donnih',
+  username: 'admin',
+  role: 'admin',
+};
 
 export const toppings: Topping[] = [
   { id: 9, name: 'Large', price: 5000, kind: 'size', active: true },
@@ -21,10 +29,42 @@ export const toppings: Topping[] = [
 ];
 
 export const menus: Menu[] = [
-  { id: 1, name: 'Americano', description: 'Espresso dan air panas', price: 20000, category: 'COFFEE', img: '/images/americano.png', active: true },
-  { id: 2, name: 'Caffe Latte', description: 'Espresso dan susu', price: 25000, category: 'COFFEE', img: '/images/caffelatte.png', active: true },
-  { id: 3, name: 'Pancake', description: 'Pancake dengan madu', price: 30000, category: 'BREAKFAST', img: '/images/pancake.png', active: true },
-  { id: 4, name: 'Menu Lawas', description: 'Sudah diarsipkan', price: 10000, category: 'MEAL', img: '', active: false },
+  {
+    id: 1,
+    name: 'Americano',
+    description: 'Espresso dan air panas',
+    price: 20000,
+    category: 'COFFEE',
+    img: '/images/americano.png',
+    active: true,
+  },
+  {
+    id: 2,
+    name: 'Caffe Latte',
+    description: 'Espresso dan susu',
+    price: 25000,
+    category: 'COFFEE',
+    img: '/images/caffelatte.png',
+    active: true,
+  },
+  {
+    id: 3,
+    name: 'Pancake',
+    description: 'Pancake dengan madu',
+    price: 30000,
+    category: 'BREAKFAST',
+    img: '/images/pancake.png',
+    active: true,
+  },
+  {
+    id: 4,
+    name: 'Menu Lawas',
+    description: 'Sudah diarsipkan',
+    price: 10000,
+    category: 'MEAL',
+    img: '',
+    active: false,
+  },
 ];
 
 export function cartItem(overrides: Partial<CartItem> = {}): CartItem {
@@ -39,6 +79,7 @@ export function cartItem(overrides: Partial<CartItem> = {}): CartItem {
     toppings: [toppings[0], toppings[2], toppings[4]],
     available: true,
     ...overrides,
+    note: overrides.note ?? '',
   };
 }
 
@@ -66,6 +107,7 @@ export function order(overrides: Partial<Order> = {}): Order {
         price: 33000,
         toppings: [{ id: 9, name: 'Large', price: 5000 }],
         total: 66000,
+        note: '',
       },
     ],
     events: [{ status: 'WAITING', created_at: '2026-12-09T12:00:00Z' }],

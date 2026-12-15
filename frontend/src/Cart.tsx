@@ -1,19 +1,36 @@
-import { useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Banknote, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
-import { api, money } from './api';
-import { navigate, useAction } from './hooks';
-import { useStore } from './store';
-import { Empty, ErrorBox, Loading, Modal, PageHeading, PaymentNotice, ProductImage } from './ui';
-import type { Cart as CartData, Order } from './types';
+import { useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Banknote,
+  Minus,
+  Plus,
+  ShoppingBag,
+  Trash2,
+} from "lucide-react";
+import { api, money } from "./api";
+import { navigate, useAction } from "./hooks";
+import { useStore } from "./store";
+import {
+  Empty,
+  ErrorBox,
+  Loading,
+  Modal,
+  PageHeading,
+  PaymentNotice,
+  ProductImage,
+} from "./ui";
+import type { Cart as CartData, Order } from "./types";
 
 function createCheckoutKey() {
   const cryptoApi = globalThis.crypto;
-  if (typeof cryptoApi?.randomUUID === 'function') return cryptoApi.randomUUID();
+  if (typeof cryptoApi?.randomUUID === "function")
+    return cryptoApi.randomUUID();
 
   // randomUUID is restricted to secure contexts in some browsers. getRandomValues
   // still works on HTTP; retain a last-resort fallback for older browser engines.
   const bytes = new Uint8Array(16);
-  if (typeof cryptoApi?.getRandomValues === 'function') {
+  if (typeof cryptoApi?.getRandomValues === "function") {
     cryptoApi.getRandomValues(bytes);
   } else {
     for (let index = 0; index < bytes.length; index += 1) {
@@ -22,7 +39,9 @@ function createCheckoutKey() {
   }
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  const hex = Array.from(bytes, (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
