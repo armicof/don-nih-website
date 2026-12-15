@@ -250,7 +250,7 @@ class APIIntegrationTests(_MongoTestCase):
             self.db_handle()['vouchers'].insert_one({
                 'code': code,
                 'discount_type': 'percent' if code != 'BADTYPE' else 'unknown',
-                'value': 101 if code == 'BADTYPE' else 10,
+                'value': 0 if code == 'BADVALUE' else 101 if code == 'BADTYPE' else 10,
                 'active': True,
                 'expires_at': 'not-a-date' if code == 'BADDATE' else '2099-01-01T00:00:00+00:00',
             })
