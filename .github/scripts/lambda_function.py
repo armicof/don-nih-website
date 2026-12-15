@@ -1,7 +1,8 @@
 import json
-import urllib.request
-import urllib.error
 import os
+import urllib.error
+import urllib.request
+
 
 def lambda_handler(event, context):
     webhook_url = os.environ['DISCORD_WEBHOOK_URL']

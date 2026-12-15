@@ -8,14 +8,13 @@ import os
 from pathlib import Path
 from urllib.parse import unquote
 
+from backend.app import ApiError, Application
+from backend.db import DEFAULT_DB_NAME, ROOT, connect, initialize, load_env
 from flask import Flask, jsonify, request
 from flask import Response as FlaskResponse
 from pymongo.errors import PyMongoError
 from werkzeug.exceptions import HTTPException
 from werkzeug.serving import make_server
-
-from backend.app import ApiError, Application
-from backend.db import DEFAULT_DB_NAME, ROOT, connect, initialize, load_env
 
 MAX_BODY = 2_900_000
 LOGGER = logging.getLogger('donnih')

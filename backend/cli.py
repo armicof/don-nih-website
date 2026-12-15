@@ -8,9 +8,6 @@ import os
 import re
 import uuid
 
-from pymongo import ASCENDING
-from pymongo.errors import DuplicateKeyError, PyMongoError
-
 from backend.app import ApiError, text
 from backend.db import (
     DEFAULT_DB_NAME,
@@ -21,6 +18,8 @@ from backend.db import (
     now,
     seed_demo,
 )
+from pymongo import ASCENDING
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 
 def main() -> None:
