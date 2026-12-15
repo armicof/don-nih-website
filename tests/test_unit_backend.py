@@ -23,8 +23,8 @@ from unittest.mock import MagicMock, patch
 from pymongo import ASCENDING, DESCENDING
 from pymongo.errors import PyMongoError
 
-from backend import db as dbmod
 from backend import cli as cli_module
+from backend import db as dbmod
 from backend.app import (
     CATEGORIES,
     PUBLIC_USER_FIELDS,
@@ -697,9 +697,12 @@ class VoucherSyncTests(unittest.TestCase):
         ]
         with patch.object(dbmod, 'initialize'), patch.object(dbmod, 'connect', return_value=MagicMock()):
             for voucher in invalid_entries:
-                with self.subTest(code=voucher['code']), patch('backend.vouchers.MANAGED_VOUCHERS', [voucher]):
-                    with self.assertRaises(ValueError):
-                        dbmod.sync_managed_vouchers('mongodb://test/')
+                with (
+                    self.subTest(code=voucher['code']),
+                    patch('backend.vouchers.MANAGED_VOUCHERS', [voucher]),
+                    self.assertRaises(ValueError),
+                ):
+                    dbmod.sync_managed_vouchers('mongodb://test/')
 
 
 class VoucherDiscountTests(unittest.TestCase):

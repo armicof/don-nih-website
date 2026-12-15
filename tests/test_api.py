@@ -29,7 +29,14 @@ from unittest.mock import patch
 from urllib.parse import urlencode
 
 from backend.app import MAX_IMAGE_BYTES, Application
-from backend.db import connect, initialize, load_env, seed_demo, sync_managed_vouchers, verify_password
+from backend.db import (
+    connect,
+    initialize,
+    load_env,
+    seed_demo,
+    sync_managed_vouchers,
+    verify_password,
+)
 from backend.server import MAX_BODY, create_server
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1090,9 +1097,12 @@ class DatabaseIntegrationTests(_MongoTestCase):
             {'code': 'BADEXPIRY', 'discount_type': 'fixed', 'value': 1, 'active': True, 'expires_at': None},
         ]
         for voucher in invalid_records:
-            with self.subTest(code=voucher['code']), patch('backend.vouchers.MANAGED_VOUCHERS', [voucher]):
-                with self.assertRaises(ValueError):
-                    sync_managed_vouchers(self.database, db_name=self.db_name)
+            with (
+                self.subTest(code=voucher['code']),
+                patch('backend.vouchers.MANAGED_VOUCHERS', [voucher]),
+                self.assertRaises(ValueError),
+            ):
+                sync_managed_vouchers(self.database, db_name=self.db_name)
 
     def test_cli_init_only_seeds_when_demo_is_explicit(self):
         command = [
