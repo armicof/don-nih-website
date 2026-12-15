@@ -254,12 +254,14 @@ describe('Don.Nih! Storefront E2E (Cypress)', () => {
           .find('input[type="checkbox"]')
           .check({ force: true });
       }
+      cy.get('#item-note-input').clear().type('Less ice, gula terpisah');
       noOverflow();
 
       mutation<Cart>('/cart', 'POST', () => {
         cy.contains('button:visible', /^Tambah ke keranjang$/).click();
       }, 201).then((cart) => {
         expect(cart.items).to.have.length.greaterThan(0);
+        expect(cart.items[0].note).to.equal('Less ice, gula terpisah');
         unitPrice = cart.items[0].unit_price;
         expect(unitPrice).to.be.greaterThan(latte.price);
         if (extra) {
