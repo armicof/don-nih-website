@@ -114,6 +114,8 @@ def initialize(database: str | Path = '', db_name: str | None = None) -> None:
     try:
         db['metadata'].create_index([('key', ASCENDING)], unique=True)
         db['toppings'].create_index([('id', ASCENDING)], unique=True)
+        db['vouchers'].create_index([('code', ASCENDING)], unique=True)
+        db['vouchers'].create_index([('active', ASCENDING), ('expires_at', ASCENDING)])
         db['toppings'].create_index([('name', ASCENDING), ('kind', ASCENDING)])
         db['menus'].create_index([('id', ASCENDING)], unique=True)
         db['menus'].create_index([('category', ASCENDING), ('active', ASCENDING)])
@@ -228,3 +230,42 @@ def seed_demo(database: str | Path = '', db_name: str | None = None) -> None:
         )
     except PyMongoError as exc:
         raise RuntimeError(f'Gagal mengisi data demo ke MongoDB: {exc}') from exc
+
+
+def sync_managed_vouchers(database: str | Path = '', db_name: str | None = None) -> int:
+    """Sync developer-managed vouchers to MongoDB; removed source entries are archived."""
+    from backend.vouchers import MANAGED_VOUCHERS
+
+    initialize(database, db_name=db_name)
+    db = connect(database, db_name=db_name)
+    codes: list[str] = []
+    for voucher in MANAGED_VOUCHERS:
+        code = voucher.get('code')
+        kind = voucher.get('discount_type')
+        value = voucher.get('value')
+        active = voucher.get('active')
+        expires_at = voucher.get('expires_at')
+        if (
+            not isinstance(code, str)
+            or not code
+            or code != code.strip().upper()
+            or not code.isalnum()
+            or kind not in ('percent', 'fixed')
+            or type(value) is not int
+            or value <= 0
+            or (kind == 'percent' and value > 100)
+            or type(active) is not bool
+            or not isinstance(expires_at, str)
+        ):
+            raise ValueError(f'Konfigurasi voucher tidak valid: {voucher!r}')
+        db['vouchers'].update_one(
+            {'code': code},
+            {'$set': {**voucher, 'managed_by': 'source'}},
+            upsert=True,
+        )
+        codes.append(code)
+    db['vouchers'].update_many(
+        {'managed_by': 'source', 'code': {'$nin': codes}},
+        {'$set': {'active': False}},
+    )
+    return len(codes)

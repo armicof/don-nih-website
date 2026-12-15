@@ -9,6 +9,7 @@ import secrets
 import time
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -258,6 +259,15 @@ class Application:
 
         if path == '/api/cart' and method == 'GET':
             return Response(self.cart(db, uid))
+
+        if path == '/api/vouchers/validate' and method == 'POST':
+            cart_data = self.cart(db, uid)
+            if not cart_data['items'] or not all(item['available'] for item in cart_data['items']):
+                raise ApiError(400, 'Keranjang kosong atau berisi menu yang tidak tersedia.')
+            code = text(body.get('code'), 'Kode promo', 1, 40).upper()
+            voucher = db['vouchers'].find_one({'code': code})
+            discount = self.voucher_discount(voucher, cart_data['total'])
+            return Response({'code': code, 'discount': discount, 'subtotal': cart_data['total'], 'total': cart_data['total'] - discount})
 
         if path == '/api/cart' and method == 'POST':
             mid = integer(body.get('menu_id'), 'Menu', 1)
@@ -529,6 +539,16 @@ class Application:
         if not all(item['available'] for item in cart['items']):
             raise ApiError(409, 'Menu atau topping tidak tersedia. Hapus item tersebut dari keranjang.')
 
+        code = body.get('voucher_code')
+        voucher = None
+        discount = 0
+        if code:
+            if not isinstance(code, str):
+                raise ApiError(400, 'Kode promo tidak valid.')
+            code = text(code, 'Kode promo', 1, 40).upper()
+            voucher = db['vouchers'].find_one({'code': code})
+            discount = self.voucher_discount(voucher, cart['total'])
+
         timestamp = now()
         oid = _next_seq(db, 'orders')
         order_details = [
@@ -554,7 +574,10 @@ class Application:
                     'id': oid,
                     'user_id': user['id'],
                     'customer_name': user['fullname'],
-                    'net_income': cart['total'],
+                    'subtotal': cart['total'],
+                    'discount': discount,
+                    'voucher_code': code if voucher else None,
+                    'net_income': cart['total'] - discount,
                     'order_status': 'WAITING',
                     'idempotency_key': key,
                     'checkout_complete': False,
@@ -608,6 +631,27 @@ class Application:
                 for d in order_details
             ]
         return Response(order_data, 201)
+
+    @staticmethod
+    def voucher_discount(voucher: dict[str, Any] | None, subtotal: int) -> int:
+        if not voucher or voucher.get('active') is not True:
+            raise ApiError(400, 'Kode promo tidak valid atau tidak aktif.')
+        try:
+            expires_at = datetime.fromisoformat(str(voucher['expires_at']))
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=UTC)
+        except (KeyError, ValueError, TypeError):
+            raise ApiError(400, 'Kode promo tidak valid atau kedaluwarsa.') from None
+        if expires_at <= datetime.now(UTC):
+            raise ApiError(400, 'Kode promo sudah kedaluwarsa.')
+        amount = voucher.get('value')
+        if type(amount) is not int or amount <= 0:
+            raise ApiError(400, 'Kode promo tidak valid.')
+        if voucher.get('discount_type') == 'percent' and amount <= 100:
+            return min(subtotal, subtotal * amount // 100)
+        if voucher.get('discount_type') == 'fixed':
+            return min(subtotal, amount)
+        raise ApiError(400, 'Kode promo tidak valid.')
 
     def _wait_for_checkout(self, db: Database[Any], oid: int) -> dict[str, Any]:
         deadline = time.monotonic() + 10

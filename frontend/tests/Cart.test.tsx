@@ -106,6 +106,43 @@ describe('Cart: unavailable items', () => {
   });
 });
 
+describe('Cart: promo codes', () => {
+  it('validates a promo, shows the discount and sends the code at checkout', async () => {
+    const { callsTo } = renderCart({
+      'POST /vouchers/validate': { body: { code: 'HEMAT10', subtotal: 96000, discount: 9600, total: 86400 } },
+      'POST /orders': { status: 201, body: { id: 5 } },
+    });
+    await screen.findByRole('heading', { name: 'Ringkasan pesanan' });
+    await userEvent.type(screen.getByLabelText('Kode promo'), 'hemat10');
+    await userEvent.click(screen.getByRole('button', { name: 'Pakai' }));
+
+    expect(await screen.findByText(/Kode promo berhasil digunakan/)).toBeInTheDocument();
+    expect(callsTo('POST', '/vouchers/validate')[0].body).toEqual({ code: 'hemat10' });
+    expect(screen.getByText('Potongan promo')).toBeInTheDocument();
+    expect(screen.getByText(/−\s*Rp\s9\.600/)).toBeInTheDocument();
+    expect(screen.getByText(/Rp\s86\.400/)).toBeInTheDocument();
+
+    await userEvent.click(checkoutButton());
+    await userEvent.click(screen.getByRole('button', { name: 'Buat pesanan' }));
+    await waitFor(() => expect(callsTo('POST', '/orders')).toHaveLength(1));
+    expect(callsTo('POST', '/orders')[0].body).toMatchObject({ voucher_code: 'HEMAT10' });
+  });
+
+  it('shows the server rejection and does not apply a discount for an invalid code', async () => {
+    const { callsTo } = renderCart({
+      'POST /vouchers/validate': { status: 400, body: { error: 'Kode promo tidak valid atau tidak aktif.' } },
+    });
+    await screen.findByRole('heading', { name: 'Ringkasan pesanan' });
+    await userEvent.type(screen.getByLabelText('Kode promo'), 'SALAH');
+    await userEvent.click(screen.getByRole('button', { name: 'Pakai' }));
+
+    expect(await screen.findByText('Kode promo tidak valid atau tidak aktif.')).toBeInTheDocument();
+    expect(callsTo('POST', '/vouchers/validate')).toHaveLength(1);
+    expect(screen.queryByText('Potongan promo')).not.toBeInTheDocument();
+    expect(screen.getAllByText(/Rp\s96\.000/).length).toBeGreaterThan(0);
+  });
+});
+
 describe('Cart: checkout', () => {
   const created = { status: 201, body: { id: 5 } };
 

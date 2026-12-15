@@ -13,14 +13,17 @@ import os
 import re
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from datetime import UTC, datetime
+from io import StringIO
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from pymongo import ASCENDING, DESCENDING
 from pymongo.errors import PyMongoError
 
+from backend import cli as cli_module
 from backend import db as dbmod
 from backend.app import (
     CATEGORIES,
@@ -635,6 +638,99 @@ class ConnectTests(unittest.TestCase):
 
     def test_blank_environment_value_falls_back_to_default(self):
         self.assertEqual(self.connect(MONGODB_DB_NAME='   '), f'db:{dbmod.DEFAULT_DB_NAME}')
+
+
+class VoucherCliTests(unittest.TestCase):
+    def test_sync_vouchers_command_calls_sync_and_reports_count(self):
+        output = StringIO()
+        with (
+            patch('sys.argv', ['backend.cli', '--database', 'mongodb://test/', '--db-name', 'voucher_test', 'sync-vouchers']),
+            patch.object(cli_module, 'initialize') as initialize,
+            patch.object(cli_module, 'sync_managed_vouchers', return_value=2) as sync,
+            redirect_stdout(output),
+        ):
+            cli_module.main()
+
+        initialize.assert_called_once_with('mongodb://test/', db_name='voucher_test')
+        sync.assert_called_once_with('mongodb://test/', db_name='voucher_test')
+        self.assertIn('2 voucher dari kode sumber disinkronkan.', output.getvalue())
+
+
+class VoucherSyncTests(unittest.TestCase):
+    def test_sync_upserts_each_managed_voucher_and_archives_removed_codes(self):
+        database = MagicMock()
+        entries = [
+            {'code': 'SAVE10', 'discount_type': 'percent', 'value': 10, 'active': True, 'expires_at': '2099-01-01T00:00:00+00:00'},
+            {'code': 'LESS5K', 'discount_type': 'fixed', 'value': 5000, 'active': True, 'expires_at': '2099-01-01T00:00:00+00:00'},
+        ]
+        with (
+            patch.object(dbmod, 'initialize') as initialize,
+            patch.object(dbmod, 'connect', return_value=database) as connect,
+            patch('backend.vouchers.MANAGED_VOUCHERS', entries),
+        ):
+            count = dbmod.sync_managed_vouchers('mongodb://test/', db_name='voucher_test')
+
+        self.assertEqual(count, 2)
+        initialize.assert_called_once_with('mongodb://test/', db_name='voucher_test')
+        connect.assert_called_once_with('mongodb://test/', db_name='voucher_test')
+        self.assertEqual(database['vouchers'].update_one.call_count, 2)
+        database['vouchers'].update_one.assert_any_call(
+            {'code': 'SAVE10'},
+            {'$set': {**entries[0], 'managed_by': 'source'}},
+            upsert=True,
+        )
+        database['vouchers'].update_many.assert_called_once_with(
+            {'managed_by': 'source', 'code': {'$nin': ['SAVE10', 'LESS5K']}},
+            {'$set': {'active': False}},
+        )
+
+    def test_sync_rejects_invalid_voucher_definitions(self):
+        invalid_entries = [
+            {'code': '', 'discount_type': 'fixed', 'value': 1, 'active': True, 'expires_at': '2099-01-01T00:00:00+00:00'},
+            {'code': 'lowercase', 'discount_type': 'fixed', 'value': 1, 'active': True, 'expires_at': '2099-01-01T00:00:00+00:00'},
+            {'code': 'BAD-CODE', 'discount_type': 'fixed', 'value': 1, 'active': True, 'expires_at': '2099-01-01T00:00:00+00:00'},
+            {'code': 'BADTYPE', 'discount_type': 'unknown', 'value': 1, 'active': True, 'expires_at': '2099-01-01T00:00:00+00:00'},
+            {'code': 'BADVALUE', 'discount_type': 'fixed', 'value': 0, 'active': True, 'expires_at': '2099-01-01T00:00:00+00:00'},
+            {'code': 'BADPERCENT', 'discount_type': 'percent', 'value': 101, 'active': True, 'expires_at': '2099-01-01T00:00:00+00:00'},
+            {'code': 'BADACTIVE', 'discount_type': 'fixed', 'value': 1, 'active': 1, 'expires_at': '2099-01-01T00:00:00+00:00'},
+            {'code': 'BADEXPIRY', 'discount_type': 'fixed', 'value': 1, 'active': True, 'expires_at': None},
+        ]
+        with patch.object(dbmod, 'initialize'), patch.object(dbmod, 'connect', return_value=MagicMock()):
+            for voucher in invalid_entries:
+                with (
+                    self.subTest(code=voucher['code']),
+                    patch('backend.vouchers.MANAGED_VOUCHERS', [voucher]),
+                    self.assertRaises(ValueError),
+                ):
+                    dbmod.sync_managed_vouchers('mongodb://test/')
+
+
+class VoucherDiscountTests(unittest.TestCase):
+    def voucher(self, **changes: Any) -> dict[str, Any]:
+        return {
+            'code': 'SAVE10', 'discount_type': 'percent', 'value': 10,
+            'active': True, 'expires_at': '2099-01-01T00:00:00+00:00', **changes,
+        }
+
+    def test_percentage_fixed_and_discount_caps(self):
+        self.assertEqual(Application.voucher_discount(self.voucher(), 10000), 1000)
+        self.assertEqual(Application.voucher_discount(self.voucher(discount_type='fixed', value=15000), 10000), 10000)
+        self.assertEqual(Application.voucher_discount(self.voucher(discount_type='fixed', value=5000), 10000), 5000)
+
+    def test_rejects_missing_inactive_expired_malformed_and_invalid_vouchers(self):
+        invalid = [
+            None,
+            self.voucher(active=False),
+            self.voucher(expires_at='2000-01-01T00:00:00+00:00'),
+            self.voucher(expires_at='not-a-date'),
+            self.voucher(value=0),
+            self.voucher(value=True),
+            self.voucher(value=101),
+            self.voucher(discount_type='unknown'),
+        ]
+        for voucher in invalid:
+            with self.subTest(voucher=voucher), self.assertRaises(ApiError):
+                Application.voucher_discount(voucher, 10000)
 
 
 class GetClientTests(unittest.TestCase):
