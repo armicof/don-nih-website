@@ -13,11 +13,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from backend.db import DEFAULT_DB_NAME, connect, hash_password, now, verify_password
 from bson import Binary
 from pymongo import ASCENDING, DESCENDING, ReturnDocument
 from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
+
+from backend.db import DEFAULT_DB_NAME, connect, hash_password, now, verify_password
 
 CATEGORIES = {'COFFEE', 'NON-COFFEE', 'DESSERT', 'BREAKFAST', 'MEAL'}
 STATUSES = ['WAITING', 'CONFIRMED', 'PROCESSED', 'COMPLETED']
