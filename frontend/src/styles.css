@@ -235,6 +235,11 @@ button { transition: background .16s ease, color .16s ease, box-shadow .16s ease
 .payment-note > strong { display: block; font-size: 11px; font-weight: 650; line-height: 1.65; }
 .payment-note p { font-size: 10px; margin-top: 7px; color: #9b855e; }
 .checkout-card > .text-button { margin-top: 12px; }
+.promo-label { display: block; margin: 18px 0 7px; font-weight: 700; font-size: .9rem; }
+.promo-entry { display: flex; gap: 8px; }
+.promo-entry input { min-width: 0; flex: 1; border: 1px solid #d9c9ba; border-radius: 9px; padding: 10px 12px; font: inherit; }
+.promo-message { margin: 8px 0; color: #a33b31; font-size: .88rem; }
+.promo-message.success { color: #27724a; }
 .checkout-review { border-bottom: 1px solid var(--line); margin: 22px 0; }
 .unavailable { opacity: .8; }
 .unavailable-label { display: block; font-size: 11px; color: #a04c3b; margin: 6px 0; }

@@ -222,6 +222,33 @@ class APIIntegrationTests(_MongoTestCase):
     def checkout(self, client: Client, key: str = 'checkout-integration-0001', **fields: Any) -> Any:
         return self.expect(client, 'POST', '/api/orders', {'idempotency_key': key, **fields}, 201)
 
+    def test_voucher_validation_and_checkout_discount(self):
+        client, _ = self.signup()
+        self.add_cart(client)
+        subtotal = self.expect(client, 'GET', '/api/cart')['total']
+        self.db_handle()['vouchers'].insert_one({
+            'code': 'SAVE10', 'discount_type': 'percent', 'value': 10,
+            'active': True, 'expires_at': '2099-01-01T00:00:00+00:00',
+        })
+        preview = self.expect(client, 'POST', '/api/vouchers/validate', {'code': 'save10'})
+        self.assertEqual(preview, {'code': 'SAVE10', 'discount': subtotal // 10, 'subtotal': subtotal, 'total': subtotal - subtotal // 10})
+        order = self.checkout(client, voucher_code='SAVE10')
+        self.assertEqual(order['discount'], subtotal // 10)
+        self.assertEqual(order['net_income'], subtotal - subtotal // 10)
+        self.assertEqual(order['voucher_code'], 'SAVE10')
+
+    def test_voucher_validation_rejects_unknown_disabled_and_expired_codes(self):
+        client, _ = self.signup()
+        self.add_cart(client)
+        vouchers = self.db_handle()['vouchers']
+        vouchers.insert_many([
+            {'code': 'OFF', 'discount_type': 'fixed', 'value': 1000, 'active': False, 'expires_at': '2099-01-01T00:00:00+00:00'},
+            {'code': 'OLD', 'discount_type': 'fixed', 'value': 1000, 'active': True, 'expires_at': '2000-01-01T00:00:00+00:00'},
+        ])
+        for code in ('MISSING', 'OFF', 'OLD'):
+            reply = client.request('POST', '/api/vouchers/validate', {'code': code})
+            self.assertEqual(reply.status, 400, code)
+
     def test_numeric_url_ids_outside_integer_range_are_rejected(self):
         client, _ = self.signup()
         admin, _ = self.signup('administrator', admin=True)

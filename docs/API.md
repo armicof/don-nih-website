@@ -60,14 +60,15 @@ Detail menu dibentuk dari objek katalog dan daftar topping; tidak perlu endpoint
 | `POST /cart` | `{menu_id,topping_ids:[...],quantity?:1}` | `201 Cart` |
 | `PATCH /cart/:id` | `{quantity}` | `Cart` |
 | `DELETE /cart/:id` | `{}` | `Cart` |
-| `POST /orders` | `{idempotency_key}` | `201 Order`, atau `200 Order` untuk retry |
+| `POST /vouchers/validate` | `{code}` | `{code,subtotal,discount,total}`; kode hanya berlaku untuk keranjang saat ini |
+| `POST /orders` | `{idempotency_key,voucher_code?}` | `201 Order`, atau `200 Order` untuk retry |
 
 `Cart`: `{items:[{id,menu_id,name,img,quantity,unit_price,total,toppings:Topping[],available}],total}`.
 
 - Kuantitas 1–99 per baris; maksimal 100 baris per pengguna.
 - Maksimal 50 ID topping unik, seluruhnya harus ada/aktif; tepat satu `size` dan satu `temperature`.
 - Item tidak digabung otomatis, sehingga konfigurasi berbeda tetap terpisah.
-- Harga satuan = harga menu aktif terkini + jumlah harga topping; total baris = harga satuan × kuantitas.
+- Harga satuan = harga menu aktif terkini + jumlah harga topping; total baris = harga satuan × kuantitas. Voucher `percent` dan `fixed` diproses server; potongan maksimal sebesar subtotal dan dihitung ulang saat checkout.
 - Setiap load/mutasi keranjang mengembalikan harga katalog terkini. Harga dihitung ulang saat checkout; klien tidak dapat menetapkan harga atau totalnya. Tidak ada pajak, biaya tambahan tersembunyi, diskon, atau stok.
 - Menu/topping yang diarsipkan membuat item keranjang `available=false`; checkout ditolak sampai item dihapus. Nilai ini tidak mengubah snapshot order lama.
 - Keranjang kosong ditolak. Order, detail, event pertama, serta pengosongan keranjang berada dalam satu transaksi `BEGIN IMMEDIATE`; kegagalan di tengah di-rollback.
@@ -79,10 +80,12 @@ Contoh payload penambahan (ID menu diambil dari katalog; ID 11/10 bawaan):
 {"menu_id":1,"topping_ids":[11,10],"quantity":2}
 ```
 
+Validasi voucher memerlukan login dan keranjang yang tersedia. Dokumen MongoDB pada collection `vouchers` memakai `{code,discount_type:"percent"|"fixed",value,active,expires_at}`; `expires_at` adalah timestamp UTC ISO 8601. Developer mengelola daftar sumber di `backend/vouchers.py`; CD menyinkronkannya ke MongoDB. Voucher yang dihapus dari daftar sumber otomatis dinonaktifkan. Checkout menyimpan `subtotal`, `discount`, `voucher_code`, dan `net_income` setelah potongan. Kode tidak ditemukan, nonaktif, atau kedaluwarsa mendapat status `400`.
+
 Contoh checkout:
 
 ```json
-{"idempotency_key":"d964e31d-69c9-4848-ad57-815c849fa901"}
+{"idempotency_key":"d964e31d-69c9-4848-ad57-815c849fa901","voucher_code":"HEMAT10"}
 ```
 
 ## Pesanan
