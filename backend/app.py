@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
+from datetime import datetime, timezone
+from flask import jsonify, request
 
 from bson import Binary
 from pymongo import ASCENDING, DESCENDING, ReturnDocument
@@ -27,7 +29,8 @@ MAX_IMAGE_BYTES = 2 * 1024 * 1024
 _MISSING = object()
 # Used for a timing-equivalent password check for unknown email addresses.
 DUMMY_HASH = hash_password(secrets.token_urlsafe(32))
-
+MAX_ITEM_NOTE_LENGTH = 150
+CANCELLABLE_ORDER_STATUSES = {"WAITING"}
 
 class ApiError(Exception):
     def __init__(self, status: int, message: str):
@@ -263,6 +266,7 @@ class Application:
             self.active_menu(db, mid)
             quantity = integer(body.get('quantity', 1), 'Jumlah', 1, 99)
             ids = self.validate_toppings(db, body.get('topping_ids'))
+            note = normalize_item_note(body.get('note'))
             count = db['carts'].count_documents({'user_id': uid})
             if count >= 100:
                 raise ApiError(400, 'Keranjang maksimal 100 baris. Selesaikan pesanan terlebih dahulu.')
@@ -274,11 +278,29 @@ class Application:
                     'menu_id': mid,
                     'quantity': quantity,
                     'topping_ids': ids,
+                    'note': note,
                 }
             )
             return Response(self.cart(db, uid), 201)
 
         match = re.fullmatch(r'/api/cart/(\d+)', path)
+        if match and method in ('PATCH', 'DELETE'):
+            cid = integer(int(match[1]), 'ID keranjang', 1, 2**63 - 1)
+            existing_cart = db['carts'].find_one({'id': cid, 'user_id': uid})
+            if not existing_cart:
+                raise ApiError(404, 'Item keranjang tidak ditemukan.')
+            if method == 'DELETE':
+                db['carts'].delete_one({'id': cid, 'user_id': uid})
+            else:
+                updates: dict[str, Any] = {}
+                if 'quantity' in body:
+                    updates['quantity'] = integer(body.get('quantity'), 'Jumlah', 1, 99)
+                if 'note' in body:
+                    updates['note'] = normalize_item_note(body.get('note'))
+                if not updates:
+                    raise ApiError(400, 'Tidak ada perubahan yang dikirim.')
+                db['carts'].update_one({'id': cid, 'user_id': uid}, {'$set': updates})
+            return Response(self.cart(db, uid))
         if match and method in ('PATCH', 'DELETE'):
             cid = integer(int(match[1]), 'ID keranjang', 1, 2**63 - 1)
             existing_cart = db['carts'].find_one({'id': cid, 'user_id': uid})
@@ -305,6 +327,42 @@ class Application:
             if order['user_id'] != uid and user.get('role') != 'admin':
                 raise ApiError(404, 'Pesanan tidak ditemukan.')
             return Response(order)
+
+        match = re.fullmatch(r'/api/orders/(\d+)/cancel', path)
+        if match and method == 'POST':
+            order = self.order(db, integer(int(match[1]), 'ID pesanan', 1, 2**63 - 1))
+            if order['user_id'] != uid and user.get('role') != 'admin':
+                raise ApiError(404, 'Pesanan tidak ditemukan.')
+            current = str(order.get('order_status', '')).upper()
+            if current == 'CANCELLED':
+                raise ApiError(400, 'Pesanan sudah dibatalkan.')
+            if current not in CANCELLABLE_ORDER_STATUSES:
+                raise ApiError(400, 'Pesanan hanya dapat dibatalkan saat status masih WAITING.')
+
+            cancel_reason = normalize_item_note(body.get('reason'))
+            timestamp = now()
+            event_note = (
+                f'Dibatalkan: {cancel_reason}' if cancel_reason else 'Dibatalkan oleh pengguna'
+            )
+            update_fields: dict[str, Any] = {
+                'order_status': 'CANCELLED',
+                'updated_at': timestamp,
+            }
+            if cancel_reason:
+                update_fields['cancel_reason'] = cancel_reason
+
+            db['orders'].update_one({'id': order['id']}, {'$set': update_fields})
+            db['order_events'].insert_one(
+                {
+                    'id': _next_seq(db, 'order_events'),
+                    'order_id': order['id'],
+                    'status': 'CANCELLED',
+                    'note': event_note,
+                    'actor_id': uid,
+                    'created_at': timestamp,
+                }
+            )
+            return Response(self.order(db, order['id']))
 
         match = re.fullmatch(r'/api/admin/orders/(\d+)/status', path)
         if match and method == 'PATCH':
@@ -449,6 +507,7 @@ class Application:
                     'unit_price': unit,
                     'total': unit * row['quantity'],
                     'toppings': toppings,
+                    'note': normalize_item_note(row.get('note', '')),  # <-- TAMBAH INI
                     'available': menu_active and all(t.get('active') for t in toppings),
                 }
             )
@@ -483,6 +542,7 @@ class Application:
                 'img': item['img'],
                 'quantity': item['quantity'],
                 'price': item['unit_price'],
+                'note': normalize_item_note(item.get('note', '')),  # <-- TAMBAH INI
                 'toppings_json': json.dumps(
                     [{'id': t['id'], 'name': t['name'], 'price': t['price']} for t in item['toppings']]
                 ),
@@ -575,12 +635,17 @@ class Application:
             item = {k: v for k, v in detail.items() if k != '_id'}
             raw_toppings = item.pop('toppings_json', '[]')
             item['toppings'] = json.loads(raw_toppings) if isinstance(raw_toppings, str) else raw_toppings
+            item['note'] = normalize_item_note(item.get('note', ''))  # <-- TAMBAH INI
             item['total'] = item['quantity'] * item['price']
             items.append(item)
 
         result['items'] = items
         result['events'] = [
-            {'status': ev.get('status'), 'created_at': ev.get('created_at')}
+            {
+                'status': ev.get('status'),
+                'created_at': ev.get('created_at'),
+                **({'note': ev['note']} if ev.get('note') else {}),  # <-- TAMBAH INI
+            }
             for ev in db['order_events'].find({'order_id': oid}).sort('id', ASCENDING)
         ]
         return result
@@ -752,3 +817,14 @@ class Application:
             if old:
                 db['uploads'].delete_many({'path': old, 'user_id': user['id'], 'kind': 'avatar'})
         return Response({'url': path}, 201)
+
+def normalize_item_note(raw_note: object) -> str:
+    if raw_note is None:
+        return ''
+    if not isinstance(raw_note, str):
+        raise ApiError(400, 'Catatan item harus berupa teks.')
+    cleaned = ' '.join(raw_note.strip().split())
+    if len(cleaned) > MAX_ITEM_NOTE_LENGTH:
+        raise ApiError(400, f'Catatan item maksimal {MAX_ITEM_NOTE_LENGTH} karakter.')
+    return cleaned
+

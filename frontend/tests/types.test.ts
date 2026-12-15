@@ -2,7 +2,7 @@ import { categories, categoryLabels, nextStatus, statusLabels, statuses } from '
 
 describe('order status pipeline', () => {
   it('matches the backend order: WAITING → CONFIRMED → PROCESSED → COMPLETED', () => {
-    expect([...statuses]).toEqual(['WAITING', 'CONFIRMED', 'PROCESSED', 'COMPLETED']);
+    expect([...statuses]).toEqual(['WAITING', 'CONFIRMED', 'PROCESSED', 'COMPLETED', 'CANCELLED']);
   });
 
   it('moves exactly one step forward and stops at COMPLETED', () => {

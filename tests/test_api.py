@@ -982,6 +982,61 @@ class APIIntegrationTests(_MongoTestCase):
         self.expect(self.client, 'GET', '/api/menus?category=INVALID', status=400)
         self.expect(self.client, 'GET', '/api/menus?search=' + 'x' * 101, status=400)
 
+    def test_cart_item_note_persists_to_order_and_validates_length(self):
+        client, _ = self.signup()
+        cart = self.add_cart(client, note='   Less ice, gula terpisah   ')
+        self.assertEqual(cart['items'][0]['note'], 'Less ice, gula terpisah')
+
+        order = self.checkout(client, key='checkout-note-0001')
+        self.assertEqual(order['items'][0]['note'], 'Less ice, gula terpisah')
+        fetched = self.expect(client, 'GET', f'/api/orders/{order["id"]}')
+        self.assertEqual(fetched['items'][0]['note'], 'Less ice, gula terpisah')
+
+        self.expect(
+            client,
+            'POST',
+            '/api/cart',
+            {
+                'menu_id': self.menu['id'],
+                'topping_ids': self.selection,
+                'quantity': 1,
+                'note': 'x' * 151,
+            },
+            400,
+        )
+
+    def test_self_service_order_cancel_requires_waiting_and_owner(self):
+        client, _ = self.signup('alice')
+        other, _ = self.signup('bobby')
+        admin, _ = self.signup('administrator', admin=True)
+
+        self.add_cart(client)
+        order = self.checkout(client, key='checkout-cancel-0001')
+        oid = order['id']
+        self.assertEqual(order['order_status'], 'WAITING')
+
+        # User lain tidak boleh membatalkan pesanan milik user ini
+        self.expect(other, 'POST', f'/api/orders/{oid}/cancel', {}, 404)
+
+        # Pemilik pesanan dapat membatalkan saat status masih WAITING
+        cancelled = self.expect(client, 'POST', f'/api/orders/{oid}/cancel', {'reason': 'Salah pilih menu'})
+        self.assertEqual(cancelled['order_status'], 'CANCELLED')
+        self.assertEqual(cancelled['events'][-1]['status'], 'CANCELLED')
+
+        # Tidak bisa dibatalkan lagi jika sudah CANCELLED
+        self.expect(client, 'POST', f'/api/orders/{oid}/cancel', {}, 400)
+
+        # Pesanan yang sudah berpindah status dari WAITING tidak bisa dibatalkan mandiri
+        self.add_cart(client)
+        confirmed_order = self.checkout(client, key='checkout-cancel-0002')
+        self.expect(
+            admin,
+            'PATCH',
+            f'/api/admin/orders/{confirmed_order["id"]}/status',
+            {'expected_status': 'WAITING', 'order_status': 'CONFIRMED'},
+        )
+        self.expect(client, 'POST', f'/api/orders/{confirmed_order["id"]}/cancel', {}, 400)
+
 
 class DatabaseIntegrationTests(_MongoTestCase):
     def setUp(self):
