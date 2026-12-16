@@ -303,10 +303,10 @@ class Application:
                 updates: dict[str, Any] = {}
                 if 'quantity' in body:
                     updates['quantity'] = integer(body.get('quantity'), 'Jumlah', 1, 99)
-                if 'note' in body:
-                    # updates['note'] = normalize_item_note(body.get('note'))
-                if not updates:
-                    raise ApiError(400, 'Tidak ada perubahan yang dikirim.')
+                # if 'note' in body:
+                #     updates['note'] = normalize_item_note(body.get('note'))
+                # if not updates:
+                #     raise ApiError(400, 'Tidak ada perubahan yang dikirim.')
                 db['carts'].update_one({'id': cid, 'user_id': uid}, {'$set': updates})
             return Response(self.cart(db, uid))
         if match and method in ('PATCH', 'DELETE'):
