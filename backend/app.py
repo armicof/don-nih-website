@@ -860,13 +860,12 @@ class Application:
                 db['uploads'].delete_many({'path': old, 'user_id': user['id'], 'kind': 'avatar'})
         return Response({'url': path}, 201)
 
-def normalize_item_note(raw_note: object) -> str:
-    if raw_note is None:
-        return ''
-    if not isinstance(raw_note, str):
-        raise ApiError(400, 'Catatan item harus berupa teks.')
-    cleaned = ' '.join(raw_note.strip().split())
-    if len(cleaned) > MAX_ITEM_NOTE_LENGTH:
-        raise ApiError(400, f'Catatan item maksimal {MAX_ITEM_NOTE_LENGTH} karakter.')
-    return cleaned
-
+# def normalize_item_note(raw_note: object) -> str:
+#     if raw_note is None:
+#         return ''
+#     if not isinstance(raw_note, str):
+#         raise ApiError(400, 'Catatan item harus berupa teks.')
+#     cleaned = ' '.join(raw_note.strip().split())
+#     if len(cleaned) > MAX_ITEM_NOTE_LENGTH:
+#         raise ApiError(400, f'Catatan item maksimal {MAX_ITEM_NOTE_LENGTH} karakter.')
+#     return cleaned
