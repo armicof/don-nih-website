@@ -20,6 +20,7 @@ from backend.db import (
     load_env,
     now,
     seed_demo,
+    sync_managed_vouchers,
 )
 
 
@@ -43,6 +44,8 @@ def main() -> None:
     init = commands.add_parser('init', help='Terapkan inisialisasi database')
     init.add_argument('--demo', action='store_true', help='Tambahkan katalog contoh, bukan data produksi')
 
+    commands.add_parser('sync-vouchers', help='Sinkronkan voucher yang dikelola melalui kode sumber')
+
     admin = commands.add_parser('create-admin', help='Buat akun admin; password diminta secara tersembunyi')
     admin.add_argument('--email', required=True)
     admin.add_argument('--username', required=True)
@@ -65,6 +68,11 @@ def main() -> None:
                 f'Database ({args.db_name}) siap.'
                 + (' Katalog DEMO ditambahkan (harga/deskripsi rekaan).' if args.demo else ' Katalog tidak diisi otomatis.')
             )
+            return
+
+        if args.command == 'sync-vouchers':
+            count = sync_managed_vouchers(args.database, db_name=args.db_name)
+            print(f'{count} voucher dari kode sumber disinkronkan.')
             return
 
         db = connect(args.database, db_name=args.db_name)

@@ -25,10 +25,18 @@ from http.cookies import SimpleCookie
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, cast
+from unittest.mock import patch
 from urllib.parse import urlencode
 
 from backend.app import MAX_IMAGE_BYTES, Application
-from backend.db import connect, initialize, load_env, seed_demo, verify_password
+from backend.db import (
+    connect,
+    initialize,
+    load_env,
+    seed_demo,
+    sync_managed_vouchers,
+    verify_password,
+)
 from backend.server import MAX_BODY, create_server
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -221,6 +229,49 @@ class APIIntegrationTests(_MongoTestCase):
 
     def checkout(self, client: Client, key: str = 'checkout-integration-0001', **fields: Any) -> Any:
         return self.expect(client, 'POST', '/api/orders', {'idempotency_key': key, **fields}, 201)
+
+    def test_voucher_validation_and_checkout_discount(self):
+        client, _ = self.signup()
+        self.add_cart(client)
+        subtotal = self.expect(client, 'GET', '/api/cart')['total']
+        self.db_handle()['vouchers'].insert_one({
+            'code': 'SAVE10', 'discount_type': 'percent', 'value': 10,
+            'active': True, 'expires_at': '2099-01-01T00:00:00+00:00',
+        })
+        self.db_handle()['vouchers'].insert_one({
+            'code': 'LESS5K', 'discount_type': 'fixed', 'value': 5000,
+            'active': True, 'expires_at': '2099-01-01T00:00:00+00:00',
+        })
+        preview = self.expect(client, 'POST', '/api/vouchers/validate', {'code': 'save10'})
+        self.assertEqual(preview, {'code': 'SAVE10', 'discount': subtotal // 10, 'subtotal': subtotal, 'total': subtotal - subtotal // 10})
+        fixed_preview = self.expect(client, 'POST', '/api/vouchers/validate', {'code': 'LESS5K'})
+        self.assertEqual(fixed_preview['discount'], 5000)
+        for code in ('BADDATE', 'BADVALUE', 'BADTYPE'):
+            self.db_handle()['vouchers'].insert_one({
+                'code': code,
+                'discount_type': 'percent' if code != 'BADTYPE' else 'unknown',
+                'value': 0 if code == 'BADVALUE' else 101 if code == 'BADTYPE' else 10,
+                'active': True,
+                'expires_at': 'not-a-date' if code == 'BADDATE' else '2099-01-01T00:00:00+00:00',
+            })
+            self.expect(client, 'POST', '/api/vouchers/validate', {'code': code}, status=400)
+        order = self.checkout(client, voucher_code='SAVE10')
+        self.assertEqual(order['discount'], subtotal // 10)
+        self.assertEqual(order['net_income'], subtotal - subtotal // 10)
+        self.assertEqual(order['voucher_code'], 'SAVE10')
+
+    def test_voucher_validation_rejects_unknown_disabled_and_expired_codes(self):
+        client, _ = self.signup()
+        self.add_cart(client)
+        vouchers = self.db_handle()['vouchers']
+        vouchers.insert_many([
+            {'code': 'OFF', 'discount_type': 'fixed', 'value': 1000, 'active': False, 'expires_at': '2099-01-01T00:00:00+00:00'},
+            {'code': 'OLD', 'discount_type': 'fixed', 'value': 1000, 'active': True, 'expires_at': '2000-01-01T00:00:00+00:00'},
+        ])
+        for code in ('MISSING', 'OFF', 'OLD'):
+            reply = client.request('POST', '/api/vouchers/validate', {'code': code})
+            self.assertEqual(reply.status, 400, code)
+        self.expect(client, 'POST', '/api/orders', {'idempotency_key': 'checkout-invalid-voucher-1', 'voucher_code': ['NOT-A-STRING']}, status=400)
 
     def test_numeric_url_ids_outside_integer_range_are_rejected(self):
         client, _ = self.signup()
@@ -1070,6 +1121,43 @@ class DatabaseIntegrationTests(_MongoTestCase):
         health_after = Application(self.database, db_name=self.db_name).request('GET', '/api/health').data
         self.assertIsInstance(health_after, dict)
         self.assertTrue(cast(dict[str, Any], health_after)['demo_data'])
+
+    def test_managed_voucher_sync_upserts_current_vouchers_and_archives_removed_ones(self):
+        db = self.db_handle()
+        db['vouchers'].insert_one({
+            'code': 'REMOVED', 'discount_type': 'fixed', 'value': 500,
+            'active': True, 'expires_at': '2099-01-01T00:00:00+00:00', 'managed_by': 'source',
+        })
+        managed = [
+            {'code': 'SAVE10', 'discount_type': 'percent', 'value': 10, 'active': True, 'expires_at': '2099-01-01T00:00:00+00:00'},
+            {'code': 'TAKE5000', 'discount_type': 'fixed', 'value': 5000, 'active': True, 'expires_at': '2099-01-01T00:00:00+00:00'},
+        ]
+        with patch('backend.vouchers.MANAGED_VOUCHERS', managed):
+            self.assertEqual(sync_managed_vouchers(self.database, db_name=self.db_name), 2)
+            self.assertEqual(sync_managed_vouchers(self.database, db_name=self.db_name), 2)
+
+        self.assertEqual(db['vouchers'].count_documents({}), 3)
+        self.assertEqual(db['vouchers'].find_one({'code': 'SAVE10'})['discount_type'], 'percent')
+        self.assertEqual(db['vouchers'].find_one({'code': 'TAKE5000'})['value'], 5000)
+        self.assertFalse(db['vouchers'].find_one({'code': 'REMOVED'})['active'])
+
+    def test_managed_voucher_sync_rejects_invalid_source_records(self):
+        invalid_records = [
+            {'code': 'lowercase', 'discount_type': 'fixed', 'value': 1, 'active': True, 'expires_at': '2099-01-01T00:00:00+00:00'},
+            {'code': 'BAD-CODE', 'discount_type': 'fixed', 'value': 1, 'active': True, 'expires_at': '2099-01-01T00:00:00+00:00'},
+            {'code': 'BADTYPE', 'discount_type': 'bogus', 'value': 1, 'active': True, 'expires_at': '2099-01-01T00:00:00+00:00'},
+            {'code': 'BADVALUE', 'discount_type': 'fixed', 'value': 0, 'active': True, 'expires_at': '2099-01-01T00:00:00+00:00'},
+            {'code': 'BADPERCENT', 'discount_type': 'percent', 'value': 101, 'active': True, 'expires_at': '2099-01-01T00:00:00+00:00'},
+            {'code': 'BADACTIVE', 'discount_type': 'fixed', 'value': 1, 'active': 1, 'expires_at': '2099-01-01T00:00:00+00:00'},
+            {'code': 'BADEXPIRY', 'discount_type': 'fixed', 'value': 1, 'active': True, 'expires_at': None},
+        ]
+        for voucher in invalid_records:
+            with (
+                self.subTest(code=voucher['code']),
+                patch('backend.vouchers.MANAGED_VOUCHERS', [voucher]),
+                self.assertRaises(ValueError),
+            ):
+                sync_managed_vouchers(self.database, db_name=self.db_name)
 
     def test_cli_init_only_seeds_when_demo_is_explicit(self):
         command = [
