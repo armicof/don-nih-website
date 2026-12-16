@@ -28,7 +28,7 @@ MAX_IMAGE_BYTES = 2 * 1024 * 1024
 _MISSING = object()
 # Used for a timing-equivalent password check for unknown email addresses.
 DUMMY_HASH = hash_password(secrets.token_urlsafe(32))
-MAX_ITEM_NOTE_LENGTH = 150
+# MAX_ITEM_NOTE_LENGTH = 150
 CANCELLABLE_ORDER_STATUSES = {"WAITING"}
 
 class ApiError(Exception):
@@ -286,7 +286,7 @@ class Application:
                     'menu_id': mid,
                     'quantity': quantity,
                     'topping_ids': ids,
-                    'note': note,
+                    # 'note': note,
                 }
             )
             return Response(self.cart(db, uid), 201)
@@ -349,9 +349,9 @@ class Application:
 
             # cancel_reason = normalize_item_note(body.get('reason'))
             timestamp = now()
-            event_note = (
-                f'Dibatalkan: {cancel_reason}' if cancel_reason else 'Dibatalkan oleh pengguna'
-            )
+            # event_note = (
+            #     f'Dibatalkan: {cancel_reason}' if cancel_reason else 'Dibatalkan oleh pengguna'
+            # )
             update_fields: dict[str, Any] = {
                 'order_status': 'CANCELLED',
                 'updated_at': timestamp,
@@ -365,7 +365,7 @@ class Application:
                     'id': _next_seq(db, 'order_events'),
                     'order_id': order['id'],
                     'status': 'CANCELLED',
-                    'note': event_note,
+                    # 'note': event_note,
                     'actor_id': uid,
                     'created_at': timestamp,
                 }
@@ -686,7 +686,7 @@ class Application:
             {
                 'status': ev.get('status'),
                 'created_at': ev.get('created_at'),
-                **({'note': ev['note']} if ev.get('note') else {}),  # <-- TAMBAH INI
+                # **({'note': ev['note']} if ev.get('note') else {}),  # <-- TAMBAH INI
             }
             for ev in db['order_events'].find({'order_id': oid}).sort('id', ASCENDING)
         ]
