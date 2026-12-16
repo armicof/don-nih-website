@@ -274,7 +274,7 @@ class Application:
             self.active_menu(db, mid)
             quantity = integer(body.get('quantity', 1), 'Jumlah', 1, 99)
             ids = self.validate_toppings(db, body.get('topping_ids'))
-            note = normalize_item_note(body.get('note'))
+            # note = normalize_item_note(body.get('note'))
             count = db['carts'].count_documents({'user_id': uid})
             if count >= 100:
                 raise ApiError(400, 'Keranjang maksimal 100 baris. Selesaikan pesanan terlebih dahulu.')
@@ -304,7 +304,7 @@ class Application:
                 if 'quantity' in body:
                     updates['quantity'] = integer(body.get('quantity'), 'Jumlah', 1, 99)
                 if 'note' in body:
-                    updates['note'] = normalize_item_note(body.get('note'))
+                    # updates['note'] = normalize_item_note(body.get('note'))
                 if not updates:
                     raise ApiError(400, 'Tidak ada perubahan yang dikirim.')
                 db['carts'].update_one({'id': cid, 'user_id': uid}, {'$set': updates})
@@ -347,7 +347,7 @@ class Application:
             if current not in CANCELLABLE_ORDER_STATUSES:
                 raise ApiError(400, 'Pesanan hanya dapat dibatalkan saat status masih WAITING.')
 
-            cancel_reason = normalize_item_note(body.get('reason'))
+            # cancel_reason = normalize_item_note(body.get('reason'))
             timestamp = now()
             event_note = (
                 f'Dibatalkan: {cancel_reason}' if cancel_reason else 'Dibatalkan oleh pengguna'
@@ -515,7 +515,7 @@ class Application:
                     'unit_price': unit,
                     'total': unit * row['quantity'],
                     'toppings': toppings,
-                    'note': normalize_item_note(row.get('note', '')),  # <-- TAMBAH INI
+                    # 'note': normalize_item_note(row.get('note', '')),  # <-- TAMBAH INI
                     'available': menu_active and all(t.get('active') for t in toppings),
                 }
             )
@@ -560,7 +560,7 @@ class Application:
                 'img': item['img'],
                 'quantity': item['quantity'],
                 'price': item['unit_price'],
-                'note': normalize_item_note(item.get('note', '')),  # <-- TAMBAH INI
+                # 'note': normalize_item_note(item.get('note', '')),  # <-- TAMBAH INI
                 'toppings_json': json.dumps(
                     [{'id': t['id'], 'name': t['name'], 'price': t['price']} for t in item['toppings']]
                 ),
@@ -677,7 +677,7 @@ class Application:
             item = {k: v for k, v in detail.items() if k != '_id'}
             raw_toppings = item.pop('toppings_json', '[]')
             item['toppings'] = json.loads(raw_toppings) if isinstance(raw_toppings, str) else raw_toppings
-            item['note'] = normalize_item_note(item.get('note', ''))  # <-- TAMBAH INI
+            # item['note'] = normalize_item_note(item.get('note', ''))  # <-- TAMBAH INI
             item['total'] = item['quantity'] * item['price']
             items.append(item)
 
