@@ -46,7 +46,7 @@ function MenuDetail({ menu, onClose }: { menu: Menu; onClose: () => void }) {
   const [size, setSize] = useState<number | null>(null);
   const [temperature, setTemperature] = useState<number | null>(null);
   const [extras, setExtras] = useState<number[]>([]);
-  // const [note, setNote] = useState('');
+  const [note, setNote] = useState('');
 
   const { busy, error, run } = useAction();
 
@@ -112,7 +112,7 @@ function MenuDetail({ menu, onClose }: { menu: Menu; onClose: () => void }) {
         menu_id: menu.id,
         topping_ids: selectedIds,
         quantity: 1,
-        // note: note.trim(),
+        note: note.trim(),
       });
 
       store.acceptCart(cart);
@@ -227,7 +227,7 @@ function MenuDetail({ menu, onClose }: { menu: Menu; onClose: () => void }) {
                   )}
                 </div>
               </fieldset>
-              {/*<fieldset>
+              <fieldset>
                 <legend>
                   Catatan item <span>Opsional · maks. 150 karakter</span>
                 </legend>
@@ -239,7 +239,7 @@ function MenuDetail({ menu, onClose }: { menu: Menu; onClose: () => void }) {
                   onChange={event => setNote(event.target.value)}
                   placeholder="Contoh: less ice, gula terpisah"
                 />
-              </fieldset>*/}
+              </fieldset>
             </fieldset>
           )}
 

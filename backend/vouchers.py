@@ -17,11 +17,18 @@ MANAGED_VOUCHERS = [
         'active': True,
         'expires_at': '2027-06-30T23:59:59+00:00',
     },
-        {
+    {
         'code': 'PSOJOSJISHEMAT',
         'discount_type': 'fixed',
         'value': 10000,
         'active': True,
         'expires_at': '2027-06-30T23:59:59+00:00',
+    },
+    {
+    'code': 'PSOPSO123',
+    'discount_type': 'fixed',
+    'value': 20000,
+    'active': True,
+    'expires_at': '2027-06-30T23:59:59+00:00',
     },
 ]
